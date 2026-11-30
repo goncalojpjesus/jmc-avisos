@@ -78,8 +78,9 @@
         limit: n => query(name, Object.assign({}, spec, { limit: n })),
         doc: id => docRef(name, id),
         onSnapshot(next, err) {
-          let timer = null, dead = false;
+          let timer = null, dead = false, ultimo = 0;
           const run = async () => {
+            ultimo = Date.now();
             let q = sb.from(m.table).select('*');
             (spec.where || []).forEach(([f, op, v]) => { if (op !== '==') throw new Error('só ==');
               const d = m.f[f]; q = q.eq(d ? d[0] : f, v); });
@@ -90,9 +91,10 @@
             if (error) { err && err(error); return; }
             next({ docs: data.map(r => snapDoc(String(r.id), fromRow(name, r))) });
           };
-          const refetch = () => { clearTimeout(timer); timer = setTimeout(run, 60); };
+          const refetch = () => { clearTimeout(timer); timer = setTimeout(run, 800); };
           listeners[m.table].add(refetch); run();
-          const poll = setInterval(run, 30000); // segurança extra se o tempo real cair
+          // segurança extra: com o tempo real ligado só volta a ler de 5 em 5 minutos; se o tempo real cair, lê de 30 em 30 s (poupa tráfego no Supabase)
+          const poll = setInterval(() => { if (status !== 'SUBSCRIBED' || Date.now() - ultimo > 300000) run(); }, 30000);
           return () => { dead = true; listeners[m.table].delete(refetch); clearInterval(poll); };
         }
       };

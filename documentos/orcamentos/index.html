@@ -1018,4 +1018,5 @@ async function artForaTabela(){ const F=window.__fora||[]; if(!F.length) return;
  for(const x of F){ try{ const r=await run('addOrcArtigo',{nome:x.d,preco:x.u}); artDe({artigos:r}); n++; }catch(e){ toast('Erro: '+e.message); break; } }
  if(n){ toast(n+' artigo(s) acrescentado(s) à tabela'); window.__fora=[]; $('imp').classList.remove('on'); } }
 
-</script><script>jmcWho();</script></body></html>
+</script><script>jmcWho();</script><script src="/jmc-avisos/js/claude-botao.js" defer></script>
+</body></html>

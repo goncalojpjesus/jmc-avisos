@@ -931,4 +931,5 @@ function ddCopiaLista(mes){const fat=[],ko=[];C.forEach(c=>c.deb.forEach(d=>{if(
  const t='Débitos diretos de '+mLab(mes)+'\n\nPARA FATURAR ('+fat.length+')\n'+fat.sort().join('\n')+'\n\nCONTACTAR — FALHARAM ('+ko.length+')\n'+ko.sort().join('\n');navigator.clipboard.writeText(t).then(()=>toast('Lista copiada.'),()=>alert(t))}
 
 </script>
+<script src="/jmc-avisos/js/claude-botao.js" defer></script>
 </body></html>

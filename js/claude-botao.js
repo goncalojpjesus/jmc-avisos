@@ -86,12 +86,31 @@
   function enviar() {
     const s = ler(); if (!s) return entrar();
     const m = modal('<h3>Mostrar ao Claude</h3><p>' + (document.title || location.pathname).replace(/[<>&]/g, '') + '</p>' +
-      '<textarea placeholder="O que quer que eu veja? Ex.: «este valor está errado», «corrige isto»…"></textarea>' +
+      '<div style="position:relative"><textarea placeholder="O que quer que eu veja? Escreva ou carregue no micro e fale…" style="padding-right:52px"></textarea>' +
+      '<button type="button" class="mic" title="Ditar por voz" style="position:absolute;right:8px;bottom:10px;width:36px;height:36px;padding:0;border-radius:50%;background:#f2f2f7;display:flex;align-items:center;justify-content:center">' +
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1f2a2e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg></button></div>' +
       '<label><input type="checkbox" checked> Incluir imagem do ecrã</label><div class="e"></div>' +
       '<div class="r"><button class="x">Cancelar</button><button class="ok">Enviar</button></div>');
     const t = m.querySelector('textarea'), cb = m.querySelector('input[type=checkbox]'), e = m.querySelector('.e'), ok = m.querySelector('.ok');
-    setTimeout(() => t.focus(), 50); m.querySelector('.x').onclick = () => m.remove();
+    setTimeout(() => t.focus(), 50);
+    /* ditado por voz (português de Portugal); se o browser não tiver, explica como usar o ditado do sistema */
+    const mic = m.querySelector('.mic'); const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null, base = '';
+    const parar = () => { if (rec) { try { rec.stop(); } catch (x) {} } };
+    mic.onclick = () => {
+      if (rec) return parar();
+      if (!SR) { e.style.color = '#6e6e73'; e.textContent = 'Este aparelho não tem ditado no browser. No Mac carregue duas vezes na tecla Fn (ou 🎤) para ditar; no telemóvel use o micro do teclado.'; t.focus(); return; }
+      rec = new SR(); rec.lang = 'pt-PT'; rec.continuous = true; rec.interimResults = true;
+      base = t.value ? t.value.replace(/\s*$/, ' ') : '';
+      rec.onresult = (ev) => { let fin = '', tmp = ''; for (let i = 0; i < ev.results.length; i++) { const r = ev.results[i]; (r.isFinal ? (fin += r[0].transcript) : (tmp += r[0].transcript)); }
+        t.value = base + fin + tmp; };
+      rec.onerror = (ev) => { e.style.color = '#a1382b'; e.textContent = ev.error === 'not-allowed' ? 'O micro não foi autorizado neste aparelho.' : 'O ditado parou (' + ev.error + '). Pode escrever ou tentar outra vez.'; };
+      rec.onend = () => { rec = null; mic.style.background = '#f2f2f7'; mic.querySelector('svg').setAttribute('stroke', '#1f2a2e'); if (e.textContent === 'A ouvir… fale à vontade; carregue outra vez no micro para parar.') e.textContent = ''; };
+      try { rec.start(); mic.style.background = '#C6A755'; mic.querySelector('svg').setAttribute('stroke', '#fff'); e.style.color = '#6e6e73'; e.textContent = 'A ouvir… fale à vontade; carregue outra vez no micro para parar.'; }
+      catch (x) { rec = null; e.textContent = 'Não foi possível ligar o micro.'; }
+    };
+    m.querySelector('.x').onclick = () => { parar(); m.remove(); };
     ok.onclick = async () => {
+      parar();
       ok.disabled = true; e.style.color = '#6e6e73'; e.textContent = 'A preparar…';
       try {
         m.style.visibility = 'hidden'; let img = '';

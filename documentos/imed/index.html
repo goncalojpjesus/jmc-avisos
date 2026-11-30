@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Ligação ao iMED · Jesus Mar Couto</title>
+<style>
+  :root{--bg:#f5f5f7;--card:#fff;--ink:#1d1d1f;--mut:#6e6e73;--line:#d2d2d7;--gold:#C6A755;--dark:#1f2a2e;--ok:#1f7a4d;--ko:#a1382b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+  .wrap{max-width:820px;margin:0 auto;padding:28px 16px 60px}
+  h1{font-size:26px;font-weight:600;margin:0 0 4px;letter-spacing:-.01em}
+  .sub{color:var(--mut);margin:0 0 22px}
+  .card{background:var(--card);border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  h2{font-size:15px;font-weight:600;margin:0 0 12px}
+  label{display:block;font-size:12.5px;color:var(--mut);margin:10px 0 4px}
+  input,select,textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;background:#fff}
+  textarea{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;min-height:150px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:600px){.row{grid-template-columns:1fr}}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  button{border:0;border-radius:10px;padding:10px 16px;font:600 14px inherit;cursor:pointer;background:var(--dark);color:#fff}
+  button.sec{background:#f2f2f7;color:var(--ink)}
+  .st{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--mut)}
+  .dot{width:9px;height:9px;border-radius:50%;background:#c7c7cc}.dot.ok{background:var(--ok)}.dot.ko{background:var(--ko)}
+  pre{background:#0f1416;color:#e6e6e6;border-radius:12px;padding:14px;overflow:auto;max-height:420px;font:12.5px/1.4 ui-monospace,Menlo,monospace;margin:12px 0 0}
+  .note{font-size:12.5px;color:var(--mut);margin-top:10px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .chip{background:#f2f2f7;border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Ligação ao iMED</h1>
+  <p class="sub">Desenvolvimento da interligação no ambiente de demonstração. A chave fica guardada só neste browser e nunca é mostrada nem enviada a ninguém.</p>
+
+  <div class="card">
+    <h2>1. Chave da interligação</h2>
+    <div class="row">
+      <div><label>Ambiente</label><select id="amb"><option value="demo">Demonstração (testes)</option><option value="prod">Produção</option></select></div>
+      <div><label>AppId (Chave da Aplicação)</label><input id="app" autocomplete="off" spellcheck="false"></div>
+    </div>
+    <label>Chave de acesso (token)</label>
+    <input id="tok" type="password" autocomplete="off" spellcheck="false" placeholder="Cole aqui a chave de acesso">
+    <div class="btns"><button id="guardar">Guardar neste browser</button><button class="sec" id="testar">Testar ligação</button><button class="sec" id="apagar">Apagar chave</button></div>
+    <p class="st" style="margin-top:12px"><span class="dot" id="dot"></span><span id="estado">Sem chave guardada.</span></p>
+  </div>
+
+  <div class="card">
+    <h2>2. O que a API do iMED disponibiliza</h2>
+    <div class="btns" style="margin-top:0"><button class="sec" id="listar">Listar consultas disponíveis</button></div>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <div class="card">
+    <h2>3. Experimentar um pedido</h2>
+    <textarea id="q">query {
+  appointments {
+    items { id type { id description } doctor { id clinicalName } patient { id name } }
+  }
+}</textarea>
+    <div class="btns"><button id="correr">Correr</button></div>
+    <pre id="out" hidden></pre>
+    <p class="note">Só leitura: nesta fase não se fazem alterações no iMED.</p>
+  </div>
+</div>
+<script>
+(function(){
+  const URLS={demo:'https://demo-api.imed.pt/graphql/internal',prod:'https://api.imed.pt/graphql/internal'};
+  const K='jmc_imed';
+  const $=id=>document.getElementById(id);
+  const ler=()=>{try{return JSON.parse(localStorage.getItem(K)||'null')}catch(e){return null}};
+  const gravar=o=>{try{o?localStorage.setItem(K,JSON.stringify(o)):localStorage.removeItem(K)}catch(e){}};
+  const estado=(t,c)=>{$('estado').textContent=t;$('dot').className='dot'+(c?' '+c:'')};
+  // pedido GraphQL ao iMED com a chave guardada (a chave nunca sai desta página)
+  async function imed(query,variables){
+    const c=ler(); if(!c||!c.app||!c.tok) throw new Error('Sem chave guardada.');
+    const r=await fetch(URLS[c.amb||'demo'],{method:'POST',headers:{'content-type':'application/json','AppId':c.app,'Authorization':'Bearer '+c.tok},body:JSON.stringify({query,variables:variables||{}})});
+    const j=await r.json().catch(()=>({errors:[{message:'Resposta inválida (HTTP '+r.status+')'}]}));
+    if(j.errors&&j.errors.length&&!j.data) throw new Error(j.errors.map(e=>e.message).join(' · '));
+    return j;
+  }
+  window.jmcImed=imed;
+  window.jmcImedInfo=()=>{const c=ler();return c?{ambiente:c.amb,appId:!!c.app,chave:!!c.tok}:null};
+  const c0=ler(); if(c0){$('amb').value=c0.amb||'demo';$('app').value=c0.app||'';$('tok').placeholder='Chave guardada (escondida)';estado('Chave guardada neste browser ('+(c0.amb==='prod'?'produção':'demonstração')+').','')}
+  $('guardar').onclick=()=>{const app=$('app').value.trim(),tok=$('tok').value.trim(),old=ler();
+    if(!app||(!tok&&!(old&&old.tok))){estado('Preencha o AppId e a chave.','ko');return}
+    gravar({amb:$('amb').value,app,tok:tok||old.tok});$('tok').value='';$('tok').placeholder='Chave guardada (escondida)';estado('Guardado. Carregue em «Testar ligação».','')};
+  $('apagar').onclick=()=>{gravar(null);$('app').value='';$('tok').value='';$('tok').placeholder='Cole aqui a chave de acesso';estado('Chave apagada deste browser.','')};
+  $('amb').onchange=()=>{const c=ler();if(c){c.amb=$('amb').value;gravar(c);estado('Ambiente: '+(c.amb==='prod'?'produção':'demonstração')+'. Teste a ligação.','')}};
+  $('testar').onclick=async()=>{estado('A testar…','');try{await imed('{ __typename }');estado('Ligação ao iMED a funcionar ✓','ok')}catch(e){estado('Falhou: '+e.message,'ko')}};
+  $('listar').onclick=async()=>{$('chips').textContent='A carregar…';try{const j=await imed('{ __schema { queryType { fields { name } } } }');
+    const n=j.data.__schema.queryType.fields.map(f=>f.name).sort();$('chips').innerHTML='';
+    n.forEach(x=>{const s=document.createElement('span');s.className='chip';s.textContent=x;s.onclick=()=>{$('q').value='query {\n  '+x+' {\n    \n  }\n}'};$('chips').appendChild(s)});
+  }catch(e){$('chips').textContent='Falhou: '+e.message}};
+  $('correr').onclick=async()=>{const o=$('out');o.hidden=false;o.textContent='A correr…';try{const j=await imed($('q').value);o.textContent=JSON.stringify(j,null,2)}catch(e){o.textContent='Erro: '+e.message}};
+})();
+</script>
+<script src="/jmc-avisos/js/claude-botao.js" defer></script>
+</body>
+</html>

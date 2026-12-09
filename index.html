@@ -950,11 +950,12 @@ function item(r){
   const cxTxt=!cxStaff?r.t:r.inc?(r.concluidoEm?'Fecho de caixa enviado mais tarde, com sucesso.':'O fecho de caixa deste dia não foi concluído. Abra o fecho de caixa, indique a justificação e envie.'):r.ok?'Fecho de caixa enviado com sucesso.':'O fecho de caixa não confere. Fale com o Dr. Gonçalo ou a Dra. Catarina.';
   const sysBtn=r.tipo==='caixa'&&r.link&&(!cxStaff||(r.inc&&isPend(r)))?`<a class="sysbtn" href="${esc(r.link)}" target="_blank" rel="noopener">Abrir o fecho de caixa ›</a>`:'';
   const ddBtn=r.tipo==='dd'&&r.link&&/^https:\/\/goncalojpjesus\.github\.io\/jmc-avisos\/documentos\/debitos\//.test(r.link)?`<a class="sysbtn" href="${esc(r.link)}" target="_blank" rel="noopener">Abrir os débitos diretos ›</a>`:'';
+  const fatBtn=r.tipo==='faturas'&&r.link&&/^https:\/\/goncalojpjesus\.github\.io\/jmc-avisos\/documentos\/faturas\//.test(r.link)?`<a class="sysbtn" href="${esc(r.link)}" target="_blank" rel="noopener">Abrir as faturas ›</a>`:'';
   const labBtn=r.tipo==='lab'&&r.link?`<a class="sysbtn" href="${esc(r.link)}" target="_blank" rel="noopener">Abrir no Executive Lab ›</a>`:'';
   const pontoBtn=r.tipo==='ponto'&&r.link&&/^https:\/\/goncalojpjesus\.github\.io\/jmc-avisos\/ponto\//.test(r.link)?`<a class="sysbtn" href="${esc(r.link)}" target="_blank" rel="noopener">${/[?&]ir=/.test(r.link)?'Tratar na Área RH ›':'Abrir a Área RH ›'}</a>`:'';
   const isNew=NEWIDS.has(r.id)?' new':'';
   return `<div class="it ${r.p}${r.tipo==='caixa'?' sys':''}${r.ok?' okc':''}${r.inc&&isPend(r)?' incx':''}${r.tipo==='caixa'&&!OWN.includes(ME)&&!r.ok&&!r.inc&&isPend(r)?' kox':''}${isNew}${r.estado==='feito'?' fd':''}" data-id="${r.id}">${acts?`<button class="chk" data-a="ok" aria-label="Marcar como feito" title="Marcar como feito"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></button>`:`<span class="chk st" aria-hidden="true">${r.estado==='feito'?'<svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg>':''}</span>`}<div class="tx">
-${sys}${respTag}${pontoBtn?`<a class="rhlink" href="${esc(r.link)}" target="_blank" rel="noopener"><p>${mark}${esc(r.t)}</p></a>`:`<p${isResp?' class="rspt"':''}>${mark}${esc(r.tipo==='caixa'?cxTxt:r.t)}</p>`}${respBox}${axHTML(r)}${sysBtn}${labBtn}${pontoBtn}${ddBtn}
+${sys}${respTag}${pontoBtn?`<a class="rhlink" href="${esc(r.link)}" target="_blank" rel="noopener"><p>${mark}${esc(r.t)}</p></a>`:`<p${isResp?' class="rspt"':''}>${mark}${esc(r.tipo==='caixa'?cxTxt:r.t)}</p>`}${respBox}${axHTML(r)}${sysBtn}${labBtn}${pontoBtn}${ddBtn}${fatBtn}
   <div class="meta"><b>${esc(nomeDe(r))}</b> → <b>${esc(paraTxt(r))}</b> · ${fmtW(r.criadoEm)}${r.escalaEm&&r.estado!=='feito'?(r.p==='u'&&r.pOrig!=='u'?` · <span class="esc on">ficou urgente ${fmtAte(r.escalaEm).replace('às ','às ')}</span>`:r.pOrig!=='u'?` · <span class="esc">passa a urgente ${fmtAte(r.escalaEm)}</span>`:''):''}</div>
   ${(env||TAB==='fei'||r.estado!=='pend'||(r.tipo==='caixa'&&!OWN.includes(ME)))?pill(r):''}
   ${acts?`
@@ -1567,7 +1568,7 @@ async function pushUI(){const st=await pushEstado();$('pushRow').hidden=st==='na
   $('pushInfo').textContent=st==='ecra'?'No iPhone, as notificações só funcionam com a app aberta pelo ícone do ecrã principal (Safari → Partilhar → Adicionar ao ecrã principal).':st==='bloq'?'Estão bloqueadas neste telefone. Para ligar: Definições do telefone → Notificações → Jesus Mar Couto → Permitir.':st==='on'?'O texto só aparece depois de desbloquear o telefone (Face ID), tal como no WhatsApp.':'';
   [...$('pPush').children].forEach(b=>{b.classList.toggle('on',(b.dataset.v==='1')===(st==='on'));b.disabled=st==='ecra'||st==='bloq';
     b.onclick=async()=>{if(b.dataset.v==='1'&&st!=='on')await pushAtivar();else if(b.dataset.v==='0'&&st==='on')await pushDesativar();pushUI();};});}
-async function pushPergunta(){if(ls.get('memo_push_nao','')||!ME)return;const st=await pushEstado();if(st!=='off')return;$('pask').hidden=false;}
+async function pushPergunta(){const nao=+ls.get('memo_push_nao','')||0;if((nao&&Date.now()-nao<14*864e5)||!ME)return;const st=await pushEstado();if(st!=='off')return;$('pask').hidden=false;}
 $('paskYes').onclick=async()=>{$('pask').hidden=true;await pushAtivar();};
 $('paskNo').onclick=()=>{$('pask').hidden=true;ls.set('memo_push_nao',String(Date.now()));};
 function abrirDe(x){if(!x)return;if(/^rh:https:\/\/goncalojpjesus\.github\.io\/jmc-avisos\/ponto\//.test(x)){location.href=x.slice(3);return;}/* aviso da Área RH: abre a Área RH */$('pask').hidden=true;
@@ -1590,6 +1591,7 @@ const UNI=()=>{const A=(window.JMC_CONFIG||{}).apps||{};const im=k=>`<img src="$
   doc:im('docs'),
   doc1:im('docs'),
   tal:im('talao'),
+  fat:`<svg viewBox="0 0 48 48" style="width:100%;height:100%"><path d="M12 6h18l8 8v26a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z" fill="#F3EAD2" stroke="#A88A3C" stroke-width="2"/><path d="M30 6v8h8" fill="none" stroke="#A88A3C" stroke-width="2"/><path d="M15 21h14M15 27h10" stroke="#A88A3C" stroke-width="2.4" stroke-linecap="round"/><rect x="22" y="30" width="11" height="9" rx="1.5" fill="none" stroke="#A88A3C" stroke-width="2"/><path d="M25 30v-1.5h5V30" fill="none" stroke="#A88A3C" stroke-width="2"/></svg>`,
   gest:im('gestao'),
   contas:`<svg viewBox="0 0 48 48" style="width:100%;height:100%"><rect x="9" y="6" width="30" height="36" rx="5" fill="#F3EAD2" stroke="#A88A3C" stroke-width="2"/><path d="M16 17h16M16 24h16M16 31h9" stroke="#A88A3C" stroke-width="2.4" stroke-linecap="round"/><circle cx="33" cy="33" r="6" fill="#A88A3C"/><path d="M31 33h4" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>`};
   const inChat=VIEW==='ph'?PHMODE==='chat':UNICTX==='chat';
@@ -1598,6 +1600,7 @@ const UNI=()=>{const A=(window.JMC_CONFIG||{}).apps||{};const im=k=>`<img src="$
     {h:'Laboratório'},{k:'lab',t:'Executive Lab',s:'Trabalhos do laboratório',u:A.lab||'https://goncalojpjesus.github.io/executive-lab/'},
     {h:'Finanças'},{k:'cx',t:'Fecho de caixa',s:'Fechos e faturação',u:A.caixa||''},
     {k:'tal',t:'Digitalizar talões',s:'Talões do TPA para o fecho',u:A.taloes||(A.caixa?A.caixa+'?talao=1':'')},
+    {k:'fat',t:'Faturas',s:'Digitalizar faturas e documentos',u:A.faturas||'https://goncalojpjesus.github.io/jmc-avisos/documentos/faturas/'},
     {k:'dd',t:'Débitos diretos',s:'Banco · contabilidade · mapa',u:A.debitos||'https://goncalojpjesus.github.io/jmc-avisos/documentos/debitos/',ddv:1},
     {k:'contas',t:'Contas dos médicos',s:'Honorários · resumo e email',u:A.contas||'https://claude.ai/artifact/Ao1Ci4fMXU7dr2ibfo7Dpe',own:1},
     {h:'Equipa e documentos'},{k:'ponto',t:'Área RH',s:'Recursos humanos · ponto, férias e recibos',u:A.ponto||''},
@@ -1830,7 +1833,7 @@ addEventListener('resize',fitPanels);
 dragY('#bar','top',()=>$('topR'));dragY('#chatBtn, .chead','chat',()=>$('chatW'));
 applyPos();setInterval(applyPos,60000);
 // atualização automática: se houver versão nova publicada, recarrega (sem perder nada: os dados estão no servidor)
-const BUILD='2026.10.30-1';
+const BUILD='2026.12.09-1';
 const chkUpd=()=>{if(location.protocol!=='https:')return;fetch('version.txt?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():null).then(v=>{v=v&&v.trim();
   if(v&&v!==BUILD&&$('sheet').hidden&&$('pin').hidden&&!document.querySelector('input:focus, textarea:focus')){
     let tried='';try{tried=sessionStorage.getItem('jmc_upd')||'';}catch(e){}if(tried===v)return;try{sessionStorage.setItem('jmc_upd',v);}catch(e){}

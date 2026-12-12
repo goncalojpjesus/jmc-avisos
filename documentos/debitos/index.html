@@ -508,7 +508,9 @@ function mudaLA(cid,i,k){const c=C.find(x=>x.id===cid),d=c.deb[i];if(d.s===k)ret
 function okJust(cid,i,k){const m=$('jm').value.trim();if(m.length<5){$('jm').style.borderColor='#d2513f';$('jm').placeholder='Escreva o motivo (obrigatório)';$('jm').focus();return}
  const d=C.find(x=>x.id===cid).deb[i];aplicaLA(d,k,m);document.getElementById('mx').classList.remove('on');draw();toast('Alterado e registado.')}
 function aplicaLA(d,k,mot){(d.hist=d.hist||[]).push({de:d.s,para:k,data:HOJE_ISO,quem:jmcNome()||'—',mot});d.s=k;d.sd=k?HOJE_ISO:'';}
-function todosSairam(mes){mes=mes||LA;const rows=[];C.forEach(c=>c.deb.forEach((d,i)=>{if(d.m===mes&&!d.s&&!d.pd&&!(d.ext&&!d.lx))rows.push(d)}));rows.forEach(d=>aplicaLA(d,'fat',''));draw();toast(rows.length+' marcados como Saiu.')}
+function todosSairam(mes){mes=mes||LA;const L=[];C.forEach(c=>c.deb.forEach((d,i)=>{if(d.m===mes&&!d.s&&!d.pd&&!(d.ext&&!d.lx))L.push(c.nome+' — '+eur(d.v))}));if(!L.length){toast('Não há débitos por verificar.');return}
+ modalHtml(`<h3 style="margin:0 0 8px">Marcar ${L.length} como Saiu?</h3><p class="mini">Só faça isto se o banco confirmou que estes débitos foram cobrados:</p><ul style="max-height:40vh;overflow:auto;margin:8px 0">${L.map(x=>'<li>'+x.replace(/</g,'&lt;')+'</li>').join('')}</ul><button class="btn ko" onclick="document.getElementById('mx').classList.remove('on');todosSairamOk('${mes}')">Sim, marcar como Saiu</button>`)}
+function todosSairamOk(mes){mes=mes||LA;const rows=[];C.forEach(c=>c.deb.forEach((d,i)=>{if(d.m===mes&&!d.s&&!d.pd&&!(d.ext&&!d.lx))rows.push(d)}));rows.forEach(d=>aplicaLA(d,'fat',''));draw();toast(rows.length+' marcados como Saiu.')}
 function drawLanc(mes,bx,ant){const rows=[];C.filter(okU).forEach(c=>c.deb.forEach((d,i)=>{if(d.m===mes)rows.push({c,d,i})}));rows.sort((a,b)=>a.c.nome.localeCompare(b.c.nome));
  const sum=f=>rows.filter(f).reduce((a,r)=>a+r.d.v,0),cnt=f=>rows.filter(f).length;const ul=ultDia(mes);
  const fechado=rows.length&&rows.every(r=>r.d.s==='ok'||r.d.s==='falta');const porVer=cnt(r=>!r.d.s&&!(r.d.ext&&!r.d.lx));

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>A abrir… · Jesus Mar Couto</title>
+<style>
+  body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;background:#fbf7ee;color:#3b3d39}
+  .c{text-align:center;padding:24px}
+  b{display:block;font-size:18px;margin-bottom:6px}
+  a{color:#a88a3c}
+</style>
+</head>
+<body>
+<div class="c"><b>A abrir o envio no WhatsApp…</b><span id="m">Se o navegador perguntar, escolha «Abrir Atalhos». Pode fechar este separador depois.</span></div>
+<script>
+// Ponte usada pela app Jesus Mar Couto: abre só ligações dos Atalhos ou do WhatsApp (nada mais).
+(function () {
+  var u = '';
+  try { u = decodeURIComponent(location.hash.slice(1)); } catch (e) {}
+  if (/^(shortcuts|whatsapp):\/\//.test(u)) {
+    location.replace(u);
+    var a = document.createElement('a'); a.href = u; a.textContent = 'Abrir agora';
+    var m = document.getElementById('m'); m.appendChild(document.createElement('br')); m.appendChild(a);
+  } else {
+    document.querySelector('b').textContent = 'Ligação inválida.';
+  }
+})();
+</script>
+</body>
+</html>

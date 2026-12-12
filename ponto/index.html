@@ -1855,13 +1855,18 @@ function hSinal(h) { return (h >= 0 ? '+' : '−') + horasFmt(Math.abs(h)); }
 function diasEntre_(a, b) { return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5); }
 function aberta_(id) { return !!(S.horasAbertas && S.horasAbertas[id]); }
 function todasAbertas_() { var h = S.horasDados; return !!h && h.pessoas.length > 0 && h.pessoas.every(function (p) { return aberta_(p.id); }); }
-function inicioPorPagar_() {
+function inicioPorPagar_(pid) {
+  // uma assistente (a do botão, ou a única com o cartão aberto) → desde o último pagamento dela;
+  // senão → o mais antigo entre as que já têm pagamentos registados (as que nunca receberam não contam)
+  var ps = S.horasDados.pessoas, desde = function (p) { return p.ultimoPagamento ? somaDias(p.ultimoPagamento, 1) : (p.porPagar[0] ? p.porPagar[0].inicio : ''); };
+  if (!pid) { var ab = ps.filter(function (p) { return aberta_(p.id); }); if (ab.length === 1) pid = ab[0].id; }
+  if (pid) { var p1 = ps.filter(function (p) { return String(p.id) === String(pid); })[0]; if (p1 && desde(p1)) return desde(p1); }
   var ini = '';
-  S.horasDados.pessoas.forEach(function (p) { var d = p.ultimoPagamento ? somaDias(p.ultimoPagamento, 1) : (p.porPagar[0] ? p.porPagar[0].inicio : ''); if (d && (!ini || d < ini)) ini = d; });
+  ps.forEach(function (p) { if (!p.ultimoPagamento) return; var d = desde(p); if (d && (!ini || d < ini)) ini = d; });
   return ini || somaDias(hojeSegunda(), -21);
 }
 function cabCartao_(p, extra) {
-  return '<div class="hc-cab" data-abre="' + esc(p.id) + '" title="Tocar para abrir ou fechar"><span class="hc-chev"></span><h3>' + esc(p.nome) + '</h3>' + (extra || '') + '<span class="hc-res" data-hcr="' + esc(p.id) + '"></span></div>';
+  return '<div class="hc-cab" data-abre="' + esc(p.id) + '" title="Tocar para abrir ou fechar"><span class="hc-chev"></span><h3>' + esc(p.nome) + '</h3>' + (extra || '') + '<span class="hc-res" data-hcr="' + esc(p.id) + '"></span>' + (p.ultimoPagamento ? '<button class="btn sec peq" data-desde="' + esc(p.id) + '" title="Ver só os dias desde ' + dataPT(somaDias(p.ultimoPagamento, 1)) + ' até hoje">Desde o último pagamento</button>' : '') + '</div>';
 }
 function hcRes_(p, pp, par) {
   var el = document.querySelector('[data-hcr="' + p.id + '"]'); if (!el) return;
@@ -1895,7 +1900,9 @@ function ligarPeriodoHoras() {
   document.getElementById('hPag').onclick = function () { ir(inicioPorPagar_(), hojeStr()); };
   document.getElementById('hCsv').onclick = exportarHorasCSV;
   document.getElementById('hAbrirTodas').onclick = function () { var abrir = !todasAbertas_(); h.pessoas.forEach(function (p) { alternarCartao_(p.id, abrir); }); };
-  document.querySelectorAll('[data-abre]').forEach(function (cab) { cab.onclick = function () { alternarCartao_(cab.dataset.abre); }; });
+  document.querySelectorAll('[data-abre]').forEach(function (cab) { cab.onclick = function (e) { if (e.target.closest('button,input,a')) return; alternarCartao_(cab.dataset.abre); }; });
+  document.querySelectorAll('[data-desde]').forEach(function (b) { b.onclick = function () { var id = b.dataset.desde; S.horasAbertas = {}; S.horasAbertas[id] = 1; S.horasFoco = id; ir(inicioPorPagar_(id), hojeStr()); }; });
+  if (S.horasFoco) { var cf = document.querySelector('.horas-cartao[data-hc="' + S.horasFoco + '"]'); S.horasFoco = null; if (cf) setTimeout(function () { cf.scrollIntoView({ block: 'start' }); }, 50); }
   document.querySelectorAll('[data-ir]').forEach(function (tr) { tr.onclick = function (e) { if (e.target.closest('button,input,a')) return; var c = alternarCartao_(tr.dataset.ir, true); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
 }
 /* Horas de um dia já sem o almoço médio, e a diferença para as horas de contrato desse dia. */

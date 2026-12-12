@@ -969,7 +969,7 @@ function ecraResultado(r) {
       '<div class="linha-flex" style="justify-content:center"><button class="btn sec" id="rMais">Fazer um pedido ou enviar documento</button><button class="btn" id="rFim">Concluir</button></div>' +
     '</div></section>';
   S.eu = r.eu;
-  var t = setTimeout(terminarSessao, r.pagamento ? 15000 : 6000);
+  var t = setTimeout(terminarSessao, r.pagamento ? 30000 : 6000);
   document.getElementById('rFim').onclick = function () { clearTimeout(t); terminarSessao(); };
   document.getElementById('rMais').onclick = function () { clearTimeout(t); ecraPessoa(); };
 }

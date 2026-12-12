@@ -379,6 +379,17 @@ table.equipa td, table.equipa th { padding: 11px 8px; border-bottom: 1px solid v
 table.equipa th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
 .horas-clinica { font-size: 22px; margin: 22px 0 10px; }
 .horas-cartao { margin-bottom: 14px; }
+.hc-cab { display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.hc-cab h3 { margin: 0; }
+.hc-chev { width: 24px; height: 24px; border-radius: 50%; background: var(--surface-2); display: inline-flex; align-items: center; justify-content: center; flex: none; transition: transform .2s ease; }
+.hc-chev::before { content: '\203A'; font-size: 19px; line-height: 1; color: var(--muted); margin-top: -2px; }
+.horas-cartao:not(.fechado) .hc-chev { transform: rotate(90deg); }
+.hc-res { margin-left: auto; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.horas-cartao .hc-corpo { margin-top: 12px; }
+.horas-cartao.fechado .hc-corpo { display: none; }
+tr[data-ir] { cursor: pointer; }
+tr[data-ir]:hover td { background: var(--surface-2); }
+.hp-seta { min-width: 38px; font-size: 18px; line-height: 1; }
 .params { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 14px; color: var(--muted); }
 .params label { display: inline-flex; align-items: center; gap: 6px; }
 .params input { width: 64px; padding: 7px 8px; border: 0; border-radius: 9px; background: var(--surface-2); font-size: 15px; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -1840,6 +1851,53 @@ function supHoras() {
 function hojeSegunda() { var d = agora(); var wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
 function eur(v) { return (Math.round(v * 100) / 100).toFixed(2).replace('.', ',') + ' €'; }
 function hSinal(h) { return (h >= 0 ? '+' : '−') + horasFmt(Math.abs(h)); }
+/* ---- Horas: período (anterior/seguinte, desde o último pagamento) e cartões que abrem e fecham ---- */
+function diasEntre_(a, b) { return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5); }
+function aberta_(id) { return !!(S.horasAbertas && S.horasAbertas[id]); }
+function todasAbertas_() { var h = S.horasDados; return !!h && h.pessoas.length > 0 && h.pessoas.every(function (p) { return aberta_(p.id); }); }
+function inicioPorPagar_() {
+  var ini = '';
+  S.horasDados.pessoas.forEach(function (p) { var d = p.ultimoPagamento ? somaDias(p.ultimoPagamento, 1) : (p.porPagar[0] ? p.porPagar[0].inicio : ''); if (d && (!ini || d < ini)) ini = d; });
+  return ini || somaDias(hojeSegunda(), -21);
+}
+function cabCartao_(p, extra) {
+  return '<div class="hc-cab" data-abre="' + esc(p.id) + '" title="Tocar para abrir ou fechar"><span class="hc-chev"></span><h3>' + esc(p.nome) + '</h3>' + (extra || '') + '<span class="hc-res" data-hcr="' + esc(p.id) + '"></span></div>';
+}
+function hcRes_(p, pp, par) {
+  var el = document.querySelector('[data-hcr="' + p.id + '"]'); if (!el) return;
+  el.innerHTML = 'Por pagar' + (p.ultimoPagamento ? ' desde ' + dataPT(somaDias(p.ultimoPagamento, 1)) : '') + ': <b class="' + (pp.horas > 0.01 ? 'pos' : '') + '">' + hSinal(pp.horas) + '</b>' + (Number(par.precoHora) > 0 && pp.valor > 0 ? ' · <b>' + eur(pp.valor) + '</b>' : '');
+}
+function alternarCartao_(id, abrir) {
+  S.horasAbertas = S.horasAbertas || {};
+  if (abrir == null) abrir = !S.horasAbertas[id];
+  if (abrir) S.horasAbertas[id] = 1; else delete S.horasAbertas[id];
+  var c = document.querySelector('.horas-cartao[data-hc="' + id + '"]'); if (c) c.classList.toggle('fechado', !abrir);
+  var b = document.getElementById('hAbrirTodas'); if (b) b.textContent = todasAbertas_() ? 'Fechar todas' : 'Abrir todas';
+  return c;
+}
+function barraPeriodoHoras(h) {
+  return '<div class="linha-flex" style="margin-bottom:14px"><div class="linha-flex horas-periodo">' +
+    '<button class="btn sec peq hp-seta" id="hAnt" title="Período anterior">‹</button>' +
+    '<label>De <input type="date" id="hIni" value="' + h.inicio + '"></label><label>a <input type="date" id="hFim" value="' + h.fim + '"></label>' +
+    '<button class="btn sec peq hp-seta" id="hSeg" title="Período seguinte"' + (h.fim >= hojeStr() ? ' disabled' : '') + '>›</button>' +
+    '<button class="btn sec peq" id="hAtual">Ver</button><button class="btn sec peq" id="h4">Últimas 4 semanas</button><button class="btn sec peq" id="hMes">Este mês</button>' +
+    '<button class="btn sec peq" id="hPag" title="Desde o dia a seguir ao último pagamento até hoje">Desde o último pagamento</button></div>' +
+    '<div class="linha-flex" style="gap:8px"><button class="btn sec peq" id="hAbrirTodas">' + (todasAbertas_() ? 'Fechar todas' : 'Abrir todas') + '</button><button class="btn sec peq" id="hCsv">Exportar (Excel)</button></div></div>';
+}
+function ligarPeriodoHoras() {
+  var h = S.horasDados, n = Math.max(1, diasEntre_(h.inicio, h.fim) + 1);
+  var ir = function (ini, fim) { lembrarParametros(); S.horasIni = ini; S.horasFim = fim; supHoras(); };
+  document.getElementById('hAtual').onclick = function () { ir(valor('hIni'), valor('hFim')); };
+  document.getElementById('h4').onclick = function () { ir(somaDias(hojeSegunda(), -21), hojeStr()); };
+  document.getElementById('hMes').onclick = function () { ir(hojeStr().slice(0, 8) + '01', hojeStr()); };
+  document.getElementById('hAnt').onclick = function () { ir(somaDias(h.inicio, -n), somaDias(h.inicio, -1)); };
+  document.getElementById('hSeg').onclick = function () { var hj = hojeStr(), f = somaDias(h.fim, n); if (f > hj) f = hj; if (h.fim >= hj) return; ir(somaDias(h.fim, 1), f); };
+  document.getElementById('hPag').onclick = function () { ir(inicioPorPagar_(), hojeStr()); };
+  document.getElementById('hCsv').onclick = exportarHorasCSV;
+  document.getElementById('hAbrirTodas').onclick = function () { var abrir = !todasAbertas_(); h.pessoas.forEach(function (p) { alternarCartao_(p.id, abrir); }); };
+  document.querySelectorAll('[data-abre]').forEach(function (cab) { cab.onclick = function () { alternarCartao_(cab.dataset.abre); }; });
+  document.querySelectorAll('[data-ir]').forEach(function (tr) { tr.onclick = function (e) { if (e.target.closest('button,input,a')) return; var c = alternarCartao_(tr.dataset.ir, true); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
+}
 /* Horas de um dia já sem o almoço médio, e a diferença para as horas de contrato desse dia. */
 function liqDia(d, par) {
   var alm = Number(par.almocoMin) || 0, hd = (Number(par.horasSemana) || 0) / 5;
@@ -1876,39 +1934,35 @@ function desenharHoras() {
   var linhasG = '', clinAnt = '';
   h.pessoas.forEach(function (p) {
     if (p.clinica !== clinAnt) { linhasG += '<tr class="grupo"><td colspan="' + (h.semanas.length + 4) + '">' + esc(p.clinica) + '</td></tr>'; clinAnt = p.clinica; }
-    linhasG += '<tr data-g="' + esc(p.id) + '"><td class="nome">' + esc(p.nome) + '</td>' + p.semanas.map(function (w, i) { return '<td class="num" data-gs="' + i + '"></td>'; }).join('') + '<td class="num tot" data-gt="1"></td><td class="num" data-ge="1"></td><td class="num" data-gp="1"></td></tr>';
+    linhasG += '<tr data-g="' + esc(p.id) + '" data-ir="' + esc(p.id) + '" title="Abrir ' + esc(p.nome) + '"><td class="nome">' + esc(p.nome) + '</td>' + p.semanas.map(function (w, i) { return '<td class="num" data-gs="' + i + '"></td>'; }).join('') + '<td class="num tot" data-gt="1"></td><td class="num" data-ge="1"></td><td class="num" data-gp="1"></td></tr>';
   });
   // ---- um cartão por assistente ----
   var cartoes = '', clin = '';
   h.pessoas.forEach(function (p) {
     if (p.clinica !== clin) { cartoes += '<h2 class="horas-clinica">' + esc(p.clinica) + '</h2>'; clin = p.clinica; }
     var par = p.params;
-    cartoes += '<div class="cartao horas-cartao" data-p="' + esc(p.id) + '">' +
-      '<div class="linha-flex"><h3 style="margin:0">' + esc(p.nome) + '</h3>' +
+    cartoes += '<div class="cartao horas-cartao' + (aberta_(p.id) ? '' : ' fechado') + '" data-p="' + esc(p.id) + '" data-hc="' + esc(p.id) + '">' + cabCartao_(p) +
+      '<div class="hc-corpo"><div class="linha-flex">' +
         paramsHTML(p) + '</div>' +
       '<div class="por-pagar" data-pp="' + esc(p.id) + '"></div>' +
       '<div class="tabela-caixa" style="box-shadow:none;margin-top:12px"><table class="semana horas-t"><tr><th>Semana</th><th>Dias</th><th>Na clínica</th><th>Almoço</th><th>Horas</th><th>Contrato</th><th>Extra</th><th>Valor extra</th><th></th></tr>' +
         p.semanas.map(function (w, i) { var pago = p.ultimoPagamento && w.fim <= p.ultimoPagamento; return '<tr data-w="' + i + '"' + (pago ? ' class="pago"' : '') + '><td class="nome">' + lblSem(w.inicio) + (w.aDecorrer ? ' <span class="tag i">em curso</span>' : '') + (pago ? ' <span class="tag e">pago</span>' : '') + '</td><td class="num">' + w.dias + '</td><td class="num">' + horasFmt(w.bruto) + '</td><td class="num" data-c="alm"></td><td class="num" data-c="liq"></td><td class="num" data-c="con"></td><td class="num" data-c="ext"></td><td class="num" data-c="val"></td><td><div class="mini">' +
           (w.incompletos ? '<span class="tag s">' + w.incompletos + ' incompleto' + (w.incompletos > 1 ? 's' : '') + '</span>' : '') + (w.tardios ? '<span class="tag t">' + w.tardios + ' mais tarde</span>' : '') + (w.semRegisto ? '<span class="tag s" title="Dias úteis sem entrada: veja no mapa diário">' + w.semRegisto + ' sem registo</span>' : '') + (w.diasFerias ? '<span class="tag e">' + w.diasFerias + ' d férias</span>' : '') + (w.diasDescontados ? '<span class="tag i">' + w.diasDescontados + ' d folga/falta</span>' : '') + (w.diasUteis < 5 ? '<span class="tag" title="Feriado nessa semana">' + (5 - w.diasUteis) + ' feriado</span>' : '') + (w.viagens ? '<span class="tag i">' + w.viagens + ' viage' + (w.viagens > 1 ? 'ns' : 'm') + '</span>' : '') + '</div></td></tr>'; }).join('') +
         '<tr class="total"><td class="nome">Total</td><td class="num" data-t="dias"></td><td class="num" data-t="bru"></td><td class="num" data-t="alm"></td><td class="num" data-t="liq"></td><td class="num" data-t="con"></td><td class="num" data-t="ext"></td><td class="num" data-t="val"></td><td></td></tr>' +
-      '</table></div></div>';
+      '</table></div></div></div>';
   });
   var nSem = h.pessoas.reduce(function (t, p) { return t + p.semanas.reduce(function (u, w) { return u + (w.semRegisto || 0); }, 0); }, 0);
   var topo = '<div class="linha-flex" style="margin-bottom:14px"><div class="vista-horas"><button data-vh="sem" class="' + (S.horasVista === 'dia' ? '' : 'on') + '">Resumo semanal</button><button data-vh="dia" class="' + (S.horasVista === 'dia' ? 'on' : '') + '">Mapa diário' + (nSem ? ' <span class="badge">' + nSem + '</span>' : '') + '</button></div></div>';
   if (S.supSep === 'registo') { topo = ''; S.horasVista = 'dia'; }
   if (S.horasVista === 'dia') return desenharMapaDiario(topo);
-  corpo(topo + '<div class="linha-flex" style="margin-bottom:14px"><div class="linha-flex horas-periodo"><label>De <input type="date" id="hIni" value="' + h.inicio + '"></label><label>a <input type="date" id="hFim" value="' + h.fim + '"></label><button class="btn sec peq" id="hAtual">Ver</button>' +
-      '<button class="btn sec peq" id="h4">Últimas 4 semanas</button><button class="btn sec peq" id="hMes">Este mês</button></div><button class="btn sec peq" id="hCsv">Exportar (Excel)</button></div>' +
+  corpo(topo + barraPeriodoHoras(h) +
     '<div class="cartao"><h3>Todas as assistentes</h3><p class="vazio" style="margin:-4px 0 10px">Horas por semana, já sem o almoço médio de cada uma. As assistentes não veem esta página.</p><div class="tabela-caixa" style="box-shadow:none"><table class="semana horas-g">' + cab + linhasG + '</table></div></div>' +
     cartoes +
-    '<p class="vazio">Horas = tempo entre entrada e saída menos o almoço médio, nos dias com um só turno de 6 h ou mais. Contrato = horas/semana a dividir por 5 dias, descontando feriados e dias de férias. Os valores de almoço, contrato e preço/hora podem ser mudados aqui e as contas atualizam-se logo; “Guardar” fixa-os para as próximas vezes.</p>');
+    '<p class="vazio">Toque no nome de uma assistente (na tabela ou no cartão) para abrir ou fechar o detalhe. Horas = tempo entre entrada e saída menos o almoço (das 13h às 14h): almoço médio completo se entrar antes das 13:40 e sair depois das 14:15; 30 min se sair entre as 13:00 e as 14:15 (só manhã). Contrato = horas/semana a dividir por 5 dias, descontando feriados e dias de férias. Os valores de almoço, contrato e preço/hora podem ser mudados aqui e as contas atualizam-se logo; “Guardar” fixa-os para as próximas vezes.</p>');
   ligarVistaHoras();
   recalcularHoras();
   ligarParametros(recalcularHoras);
-  document.getElementById('hAtual').onclick = function () { S.horasIni = valor('hIni'); S.horasFim = valor('hFim'); supHoras(); };
-  document.getElementById('h4').onclick = function () { S.horasIni = somaDias(hojeSegunda(), -21); S.horasFim = hojeStr(); supHoras(); };
-  document.getElementById('hMes').onclick = function () { S.horasIni = hojeStr().slice(0, 8) + '01'; S.horasFim = hojeStr(); supHoras(); };
-  document.getElementById('hCsv').onclick = exportarHorasCSV;
+  ligarPeriodoHoras();
   document.querySelectorAll('[data-pagar]').forEach(function (b) { b.onclick = function () { folhaPagamento(b.dataset.pagar); }; });
 }
 function paramsHTML(p) {
@@ -1948,13 +2002,13 @@ function desenharMapaDiario(topo) {
     return '<td class="' + cls + (futuro ? ' futuro' : '') + '" data-dia="' + esc(p.id) + '|' + d.data + '" title="Tocar para editar"><div class="d"><span>' + d.data.slice(8) + '/' + d.data.slice(5, 7) + '</span></div>' + blocos + (d.bruto ? '<div class="dh" data-dh="' + d.data + '"></div>' : '') + rot + '</td>';
   };
   var resumo = '<div class="cartao"><h3>Todas as assistentes · ' + dataPT(h.inicio) + ' a ' + dataPT(h.fim) + '</h3><div class="tabela-caixa" style="box-shadow:none"><table class="semana horas-g"><tr><th>Assistente</th><th class="num">Horas</th><th class="num">Extra</th><th class="num">Valor extra</th><th class="num">Extra por pagar</th><th class="num">Viagens por pagar</th></tr>' +
-    h.pessoas.map(function (p) { return '<tr data-rs="' + esc(p.id) + '"><td class="nome">' + esc(p.nome) + '<div class="meta">' + esc(p.clinica) + '</div></td><td class="num" data-r="h"></td><td class="num" data-r="e"></td><td class="num" data-r="v"></td><td class="num" data-r="pp"></td><td class="num" data-r="vg"></td></tr>'; }).join('') + '</table></div></div>';
+    h.pessoas.map(function (p) { return '<tr data-rs="' + esc(p.id) + '" data-ir="' + esc(p.id) + '" title="Abrir ' + esc(p.nome) + '"><td class="nome">' + esc(p.nome) + '<div class="meta">' + esc(p.clinica) + '</div></td><td class="num" data-r="h"></td><td class="num" data-r="e"></td><td class="num" data-r="v"></td><td class="num" data-r="pp"></td><td class="num" data-r="vg"></td></tr>'; }).join('') + '</table></div></div>';
   var html = '', clin = '';
   h.pessoas.forEach(function (p) {
     if (p.clinica !== clin) { html += '<h2 class="horas-clinica">' + esc(p.clinica) + '</h2>'; clin = p.clinica; }
     var nS = p.semanas.reduce(function (u, w) { return u + (w.semRegisto || 0); }, 0);
     var vt = p.viagensPorPagar.reduce(function (t, v) { return t + (Number(v.valor) || 0); }, 0), semValor = p.viagensPorPagar.some(function (v) { return v.valor === ''; });
-    html += '<div class="cartao horas-cartao" data-mp="' + esc(p.id) + '"><div class="linha-flex"><div class="linha-flex" style="justify-content:flex-start"><h3 style="margin:0">' + esc(p.nome) + '</h3>' + (nS ? '<span class="tag s">' + nS + ' dia' + (nS > 1 ? 's' : '') + ' útil' + (nS > 1 ? 'eis' : '') + ' sem registo</span>' : '') + '</div>' + paramsHTML(p) + '</div>' +
+    html += '<div class="cartao horas-cartao' + (aberta_(p.id) ? '' : ' fechado') + '" data-mp="' + esc(p.id) + '" data-hc="' + esc(p.id) + '">' + cabCartao_(p, nS ? '<span class="tag s">' + nS + ' dia' + (nS > 1 ? 's' : '') + ' útil' + (nS > 1 ? 'eis' : '') + ' sem registo</span>' : '') + '<div class="hc-corpo"><div class="linha-flex">' + paramsHTML(p) + '</div>' +
       '<div class="tabela-caixa" style="box-shadow:none;margin-top:10px;overflow-x:auto"><table class="dmapa" style="min-width:940px"><tr><th class="sem">Semana</th>' + DS.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '<th class="tot">Horas · extra</th></tr>' +
       p.semanas.map(function (w, i) { return '<tr><td class="sem">' + dataPT(w.inicio) + '<br>a ' + dataPT(w.fim) + '</td>' + (w.detalhe || []).map(function (d) { return celula(p, d); }).join('') + '<td class="tot" data-mw="' + i + '"></td></tr>'; }).join('') +
       '<tr><td class="sem"><b>Total</b></td><td colspan="7" class="sem" data-mpp="1"></td><td class="tot" data-mt="1"></td></tr>' +
@@ -1962,17 +2016,14 @@ function desenharMapaDiario(topo) {
       '<div class="mapa-viagens"><div style="min-width:0;flex:1"><b>Viagens por pagar até ' + dataPT(h.fim) + ':</b> ' + (p.viagensPorPagar.length ? p.viagensPorPagar.length + ' viage' + (p.viagensPorPagar.length > 1 ? 'ns' : 'm') + (vt ? ' · <b>' + eur(vt) + '</b>' : '') + (semValor ? ' · <span style="color:#ff3b30">falta o valor por viagem desse ano (separador Viagens)</span>' : '') +
         '<div class="meta">' + p.viagensPorPagar.map(function (v) { return dataPT(v.data) + ' ' + esc(v.destino === 'Faíscas' ? 'Faíscas' : v.destino === 'Aveiro' ? 'Aveiro' : v.destino); }).join(' · ') + '</div>' : 'nenhuma' + (p.ultimoPagViagens ? ' <span class="meta">(pagas até ' + dataPT(p.ultimoPagViagens) + ')</span>' : '')) + '</div>' +
         (p.viagensPorPagar.length ? '<button class="btn verde peq" data-vpaga="' + esc(p.id) + '">Já estão pagas</button>' : '') + '</div>' +
-      '</div>';
+      '</div></div>';
   });
-  corpo(topo + '<div class="linha-flex" style="margin-bottom:14px"><div class="linha-flex horas-periodo"><label>De <input type="date" id="hIni" value="' + h.inicio + '"></label><label>a <input type="date" id="hFim" value="' + h.fim + '"></label><button class="btn sec peq" id="hAtual">Ver</button><button class="btn sec peq" id="h4">Últimas 4 semanas</button><button class="btn sec peq" id="hMes">Este mês</button></div><button class="btn sec peq" id="hCsv">Exportar (Excel)</button></div>' +
+  corpo(topo + barraPeriodoHoras(h) +
     resumo +
-    '<p class="vazio" style="margin-top:-4px">Toque num dia para corrigir a entrada ou a saída, ou para dizer o que foi (folga, férias, feriado, falta…). <b style="color:#ff3b30">Vermelho</b>: dia útil sem entrada. As férias aceites aparecem sozinhas. * registado mais tarde ou pela supervisão. Feriado, folga, falta justificada, baixa e formação não contam para as horas de contrato. No fim de cada semana, “Guardar semana” fixa as horas e as extra.</p>' + html);
+    '<p class="vazio" style="margin-top:-4px">Toque no nome de uma assistente para abrir ou fechar o mapa dela. Toque num dia para corrigir a entrada ou a saída, ou para dizer o que foi (folga, férias, feriado, falta…). <b style="color:#ff3b30">Vermelho</b>: dia útil sem entrada. As férias aceites aparecem sozinhas. * registado mais tarde ou pela supervisão. Feriado, folga, falta justificada, baixa e formação não contam para as horas de contrato. No fim de cada semana, “Guardar semana” fixa as horas e as extra.</p>' + html);
   ligarVistaHoras();
   recalcularMapa(); ligarParametros(recalcularMapa);
-  document.getElementById('hAtual').onclick = function () { lembrarParametros(); S.horasIni = valor('hIni'); S.horasFim = valor('hFim'); supHoras(); };
-  document.getElementById('h4').onclick = function () { lembrarParametros(); S.horasIni = somaDias(hojeSegunda(), -21); S.horasFim = hojeStr(); supHoras(); };
-  document.getElementById('hMes').onclick = function () { lembrarParametros(); S.horasIni = hojeStr().slice(0, 8) + '01'; S.horasFim = hojeStr(); supHoras(); };
-  document.getElementById('hCsv').onclick = exportarHorasCSV;
+  ligarPeriodoHoras();
   document.querySelectorAll('[data-dia]').forEach(function (td) { td.onclick = function () { var k = td.dataset.dia.split('|'); lembrarParametros(); abrirDiaMapa(k[0], k[1]); }; });
   document.querySelectorAll('[data-vpaga]').forEach(function (b) { b.onclick = function () {
     var p = h.pessoas.filter(function (x) { return String(x.id) === b.dataset.vpaga; })[0];
@@ -2015,7 +2066,7 @@ function recalcularMapa() {
     T.val = valorExtra(diasP, par).valor;
     var tt = card.querySelector('[data-mt]');
     tt.innerHTML = '<b>' + horasFmt(T.liq) + '</b><div class="' + (T.ext > 0.01 ? 'pos' : T.ext < -0.01 ? 'neg' : '') + '">' + hSinal(T.ext) + '</div>' + (preco && T.val > 0 ? '<div class="meta"><b>' + eur(T.val) + '</b></div>' : '');
-    var pp = porPagarCalc(p, par);
+    var pp = porPagarCalc(p, par); hcRes_(p, pp, par);
     card.querySelector('[data-mpp]').innerHTML = '<div class="linha-flex" style="justify-content:flex-start">Horas extra por pagar' + (p.ultimoPagamento ? ' desde ' + dataPT(somaDias(p.ultimoPagamento, 1)) : '') + ': <b class="' + (pp.horas > 0.01 ? 'pos' : '') + '">' + hSinal(pp.horas) + (preco && pp.valor > 0 ? ' · ' + eur(pp.valor) : '') + '</b>' + (preco ? ' · ' + eur(Number(par.precoHora)) + '/h' : ' · <span style="color:#ff3b30">sem preço/hora</span>') + '<button class="btn verde peq" data-pagar="' + esc(p.id) + '">Registar pagamento</button></div>';
     card.querySelector('[data-pagar]').onclick = function () { folhaPagamento(p.id); };
     var rs = document.querySelector('[data-rs="' + p.id + '"]');
@@ -2183,7 +2234,7 @@ function recalcularHoras() {
     var te = tt.querySelector('[data-t="ext"]'); te.textContent = hSinal(T.ext); te.className = 'num ' + (T.ext > 0.01 ? 'pos' : T.ext < -0.01 ? 'neg' : '');
     tt.querySelector('[data-t="val"]').textContent = Number(par.precoHora) > 0 ? eur(T.val) : '—';
     g.querySelector('[data-gt]').innerHTML = '<b>' + horasFmt(T.liq) + '</b>';
-    var pp = porPagarCalc(p, par), ppEl = card.querySelector('[data-pp]');
+    var pp = porPagarCalc(p, par), ppEl = card.querySelector('[data-pp]'); hcRes_(p, pp, par);
     var desde = p.ultimoPagamento ? 'desde ' + dataPT(somaDias(p.ultimoPagamento, 1)) : (p.porPagar[0] ? 'desde ' + dataPT(p.porPagar[0].inicio) : '');
     ppEl.innerHTML = '<div><span class="eyebrow">Por pagar ' + desde + '</span><div class="pp-valor ' + (pp.horas > 0.01 ? 'pos' : '') + '">' + hSinal(pp.horas) + (Number(par.precoHora) > 0 && pp.valor > 0 ? ' · ' + eur(pp.valor) : '') + '</div>' +
       '<div class="meta">' + (p.ultimoPagamento ? 'Último pagamento: até ' + dataPT(p.ultimoPagamento) + ' (' + horasFmt(p.pagamentos[0].horas) + ' · ' + eur(p.pagamentos[0].valor) + ')' : 'Ainda sem pagamentos registados') + ' · semanas completas</div></div>' +

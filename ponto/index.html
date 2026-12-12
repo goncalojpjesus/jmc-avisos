@@ -2375,7 +2375,9 @@ function waImagem_(h) {
   if (S._waImg && S._waImg.id === h.id) return S._waImg.p;
   var p = fetch(h.envioUrl || h.url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); }).then(function (b) {
     var tipo = b.type || 'image/png', ext = /pdf/.test(tipo) ? 'pdf' : /jpe?g/.test(tipo) ? 'jpg' : 'png';
-    return new File([b], (h.titulo || 'Horário') + '.' + ext, { type: tipo });
+    var f = new File([b], (h.titulo || 'Horário') + '.' + ext, { type: tipo });
+    S._waFich = { id: h.id, f: f };
+    return f;
   });
   p.catch(function () { S._waImg = null; });
   S._waImg = { id: h.id, p: p };
@@ -2395,8 +2397,17 @@ function waAbrirApp_(num, texto) {
   a.href = 'whatsapp://send?' + (num ? 'phone=' + num + '&' : '') + 'text=' + encodeURIComponent(texto);
   document.body.appendChild(a); a.click(); a.remove();
 }
+function waPodeFich_(h) {
+  var x = S._waFich;
+  try { return !!(x && x.id === h.id && navigator.share && navigator.canShare && navigator.canShare({ files: [x.f] })); } catch (e) { return false; }
+}
 function waEnviar_(h, num, nome) {
   var texto = textoHorario(h, nome);
+  // várias pessoas (ou telemóvel): partilha do sistema com a própria imagem → WhatsApp → marcar as pessoas → Enviar (cada uma recebe em privado)
+  if ((WA_MOVEL || !num) && waPodeFich_(h)) {
+    navigator.share({ files: [S._waFich.f], text: texto }).catch(function (e) { if (e && e.name === 'NotAllowedError') toast('Toque outra vez.'); });
+    return;
+  }
   if (WA_MOVEL && navigator.share) {
     // a partilha tem de começar logo no toque: a imagem já foi pedida ao abrir esta folha
     waImagem_(h).then(function (f) {
@@ -2430,7 +2441,9 @@ function folhaWhatsApp(h, contactos) {
   }).join('');
   var ajuda = WA_MOVEL
     ? 'Toque em Enviar: abre a partilha com a imagem → WhatsApp → escolha a pessoa. Também pode escolher várias pessoas de uma vez: cada uma recebe em privado.'
-    : 'Toque em Enviar: a imagem fica copiada e abre-se a conversa dessa pessoa na aplicação WhatsApp. Depois é só colar (' + (/Mac/.test(navigator.platform) ? '⌘V' : 'Ctrl+V') + ') e enviar.';
+    : 'Para várias de uma vez: “Escolher pessoas no WhatsApp” → WhatsApp → marque as assistentes → Enviar. Cada uma recebe a imagem em privado.' +
+      (navigator.share ? '' : ' (Neste navegador a imagem vai copiada: depois de enviar, cole-a com ' + (/Mac/.test(navigator.platform) ? '⌘V' : 'Ctrl+V') + ' em cada conversa. No Chrome ou no Safari vai logo com a imagem.)') +
+      '<br>Para uma pessoa: “Enviar” ao lado do nome copia a imagem e abre a conversa dela na aplicação WhatsApp — é só colar (' + (/Mac/.test(navigator.platform) ? '⌘V' : 'Ctrl+V') + ') e enviar.';
   abrirFolha('<div class="eyebrow">WhatsApp</div><h2>' + esc(h.titulo) + '</h2>' +
     '<div class="wa-caixa"><div class="wa-bolha"><img src="' + esc(h.envioUrl || h.url) + '" alt="" style="display:block;max-width:100%;border-radius:8px;margin-bottom:6px">' + esc(textoHorario(h)).replace(/\n/g, '<br>') + '</div></div>' +
     '<div class="meta" style="margin:0 0 12px">' + ajuda + '</div>' +

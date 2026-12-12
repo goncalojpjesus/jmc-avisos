@@ -2432,6 +2432,25 @@ function waEnviar_(h, num, nome) {
   } catch (e) { podeCopiar = false; }
   setTimeout(function () { waAbrirApp_(num, textoHorario(h, nome, !podeCopiar)); }, 350);
 }
+/* Mac: «Enviar a todas» — copia os dados do envio e chama o atalho «Enviar horário JMC» (app Atalhos),
+   que abre a conversa de cada pessoa no WhatsApp, cola a imagem com o texto e envia, uma a uma, em privado. */
+var WA_ATALHO = 'Enviar horário JMC';
+function waB64_(t) { return btoa(unescape(encodeURIComponent(t))); }
+function waEnviarTodas_(h, contactos) {
+  var linhas = ['JMC-HORARIO', h.envioUrl || h.url], n = 0;
+  contactos.forEach(function (c, i) {
+    var cb = document.getElementById('waSel' + i), tx = document.getElementById('waTx' + i), num = waNumero_(c.telemovel);
+    if (!num || !cb || !cb.checked) return;
+    var texto = (tx && tx.value.trim()) || textoHorario(h, c.primeiroNome);
+    linhas.push(num + '\t' + waB64_(texto)); n++;
+  });
+  if (!n) { toast('Escolha pelo menos uma pessoa.'); return; }
+  navigator.clipboard.writeText(linhas.join('\n')).then(function () {
+    var a = document.createElement('a'); a.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(WA_ATALHO);
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('A enviar a ' + n + (n === 1 ? ' pessoa' : ' pessoas') + ' no WhatsApp… não mexa no rato até acabar.');
+  }, function () { toast('Não deu para preparar o envio neste navegador.'); });
+}
 function folhaWhatsApp(h, contactos) {
   waImagem_(h);  // começa já a buscar a imagem, para a partilha ser imediata
   var linhas = contactos.map(function (c, i) {
@@ -2439,21 +2458,30 @@ function folhaWhatsApp(h, contactos) {
     return '<div class="item"><div><b>' + esc(c.nome) + '</b><div class="meta">' + esc(c.clinica) + (num ? ' · ' + esc(c.telemovel) : ' · sem telemóvel na ficha') + '</div></div>' +
       (num ? '<button class="btn wa peq" data-wan="' + i + '">' + WA_SVG + 'Enviar</button>' : '<span class="tag">acrescentar em Equipa</span>') + '</div>';
   }).join('');
+  var todas = contactos.map(function (c, i) {
+    var num = waNumero_(c.telemovel); if (!num) return '';
+    return '<div class="item" style="display:block"><label style="display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" id="waSel' + i + '" checked> <b>' + esc(c.nome) + '</b><span class="meta" style="margin-left:auto">' + esc(c.clinica) + '</span></label>' +
+      '<textarea id="waTx' + i + '" rows="2" style="width:100%;margin-top:6px;box-sizing:border-box;font:inherit;border-radius:10px;padding:8px">' + esc(textoHorario(h, c.primeiroNome)) + '</textarea></div>';
+  }).join('');
+  var mac = !WA_MOVEL;
   var ajuda = WA_MOVEL
     ? 'Toque em Enviar: abre a partilha com a imagem → WhatsApp → escolha a pessoa. Também pode escolher várias pessoas de uma vez: cada uma recebe em privado.'
-    : 'Para várias de uma vez: “Escolher pessoas no WhatsApp” → WhatsApp → marque as assistentes → Enviar. Cada uma recebe a imagem em privado.' +
-      (navigator.share ? '' : ' (Neste navegador a imagem vai copiada: depois de enviar, cole-a com ' + (/Mac/.test(navigator.platform) ? '⌘V' : 'Ctrl+V') + ' em cada conversa. No Chrome ou no Safari vai logo com a imagem.)') +
-      '<br>Para uma pessoa: “Enviar” ao lado do nome copia a imagem e abre a conversa dela na aplicação WhatsApp — é só colar (' + (/Mac/.test(navigator.platform) ? '⌘V' : 'Ctrl+V') + ') e enviar.';
+    : 'Uma a uma: «Enviar» ao lado do nome copia a imagem e abre a conversa dela na aplicação WhatsApp — é só colar (' + (/Mac/.test(navigator.platform) ? '⌘V' : 'Ctrl+V') + ') e enviar.';
   abrirFolha('<div class="eyebrow">WhatsApp</div><h2>' + esc(h.titulo) + '</h2>' +
     '<div class="wa-caixa"><div class="wa-bolha"><img src="' + esc(h.envioUrl || h.url) + '" alt="" style="display:block;max-width:100%;border-radius:8px;margin-bottom:6px">' + esc(textoHorario(h)).replace(/\n/g, '<br>') + '</div></div>' +
-    '<div class="meta" style="margin:0 0 12px">' + ajuda + '</div>' +
-    '<div class="campo"><label>Enviar a cada pessoa</label><div class="lista">' + linhas + '</div></div>' +
-    '<div class="campo"><label>Ou várias pessoas de uma vez (cada uma recebe em privado)</label><div class="linha-flex" style="justify-content:flex-start">' +
-      '<button class="btn wa" id="waVarias">' + WA_SVG + 'Escolher pessoas no WhatsApp</button></div></div>' +
+    (mac ? '<div class="campo"><label>Enviar a todas de uma vez — cada uma recebe em privado</label>' +
+      '<div class="meta" style="margin:0 0 8px">Pode mudar o texto de quem quiser antes de enviar. Durante o envio o WhatsApp abre-se sozinho; não mexa no rato nem no teclado até aparecer «Horário enviado».</div>' +
+      '<div class="lista">' + todas + '</div>' +
+      '<div class="linha-flex" style="justify-content:flex-start;margin-top:10px"><button class="btn wa" id="waTodas">' + WA_SVG + 'Enviar a todas</button></div></div>' : '') +
+    '<div class="meta" style="margin:12px 0">' + ajuda + '</div>' +
+    '<div class="campo"><label>' + (mac ? 'Ou uma a uma' : 'Enviar a cada pessoa') + '</label><div class="lista">' + linhas + '</div></div>' +
+    '<div class="campo"><label>Ou várias pessoas pela partilha do sistema</label><div class="linha-flex" style="justify-content:flex-start">' +
+      '<button class="btn sec" id="waVarias">' + WA_SVG + 'Escolher pessoas no WhatsApp</button></div></div>' +
     '<div class="botoes-folha"><button class="btn sec" id="waFim">Fechar</button></div>');
   document.getElementById('waFim').onclick = fecharFolha;
   document.querySelectorAll('[data-wan]').forEach(function (b) { b.onclick = function () { var c = contactos[+b.dataset.wan]; waEnviar_(h, waNumero_(c.telemovel), c.primeiroNome); }; });
   document.getElementById('waVarias').onclick = function () { waEnviar_(h, '', ''); };
+  var bt = document.getElementById('waTodas'); if (bt) bt.onclick = function () { waEnviarTodas_(h, contactos); };
 }
 function supAparelho() {
   corpo('<div class="cartao"><h3>Este aparelho</h3><p class="vazio" style="margin:0 0 12px">Os computadores da clínica onde se pica o ponto ficam marcados como terminal de Aveiro ou de Faíscas. Num telemóvel ou noutro aparelho também se consegue entrar, mas as picagens ficam marcadas como “telemóvel” para a supervisão ver.</p>' +

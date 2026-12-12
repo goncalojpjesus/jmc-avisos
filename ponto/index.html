@@ -2446,7 +2446,9 @@ function waEnviarTodas_(h, contactos) {
   });
   if (!n) { toast('Escolha pelo menos uma pessoa.'); return; }
   navigator.clipboard.writeText(linhas.join('\n')).then(function () {
-    var a = document.createElement('a'); a.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(WA_ATALHO);
+    // abre os Atalhos através de uma página-ponte no navegador (dentro da app Jesus Mar Couto as ligações shortcuts:// não abrem)
+    var a = document.createElement('a'); a.target = '_blank'; a.rel = 'noopener';
+    a.href = 'https://goncalojpjesus.github.io/jmc-avisos/abrir.html#' + encodeURIComponent('shortcuts://run-shortcut?name=' + encodeURIComponent(WA_ATALHO));
     document.body.appendChild(a); a.click(); a.remove();
     toast('A enviar a ' + n + (n === 1 ? ' pessoa' : ' pessoas') + ' no WhatsApp… não mexa no rato até acabar.');
   }, function () { toast('Não deu para preparar o envio neste navegador.'); });

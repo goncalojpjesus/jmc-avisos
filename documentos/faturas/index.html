@@ -123,6 +123,17 @@ label{display:block;font:500 10px Montserrat;letter-spacing:.12em;text-transform
 .err{color:var(--ko);font-size:13px;min-height:20px;margin-top:8px}
 table.mini{width:100%;border-collapse:collapse;font-size:13px}table.mini td{padding:7px 4px;border-top:1px solid var(--line)}table.mini td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .prog{height:8px;border-radius:9px;background:#e6e0d1;overflow:hidden;margin:10px 0}.prog i{display:block;height:100%;background:var(--g1);transition:width .2s}
+.scn{position:fixed;inset:0;z-index:80;background:#111;display:flex;flex-direction:column;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;animation:fi .12s}
+.scn-top,.scn-bar{display:flex;align-items:center;gap:8px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top))}
+.scn-bar{padding-bottom:max(14px,env(safe-area-inset-bottom))}
+.scn-t{flex:1;text-align:center;font-size:12.5px;color:#d9d4c7}
+.scn-b{background:rgba(255,255,255,.1);color:#fff;border:0;border-radius:12px;padding:11px 13px;font:600 13.5px Montserrat,sans-serif}
+.scn-ok{background:#C6A755;color:#1d1d1b;border:0;border-radius:12px;padding:12px 20px;font:700 15px Montserrat,sans-serif;flex:1}
+.scn-area{position:relative;flex:1;min-height:0;transition:transform .2s}
+.scn-img{position:absolute}.scn-svg{position:absolute;left:0;top:0;touch-action:none}
+.scn-lupa{position:absolute;width:120px;height:120px;pointer-events:none;border-radius:50%;box-shadow:0 4px 18px rgba(0,0,0,.5)}
+.fok{border-left:3px solid var(--ok,#3c8c5a)}
+.fok .mono{margin-bottom:0}
 </style></head>
 <body>
 <div id="app"></div>
@@ -319,7 +330,7 @@ function folhaDoc(id) {
   if ($("#dadd", el)) $("#dadd", el).onclick = () => { F.fechar(); SES = { id, tipo: "documento", pags: [], ocr: [], campos: { categoria: f.categoria, titulo: f.titulo }, f }; abrirCamara(id); };
   $("#ddel", el).onclick = async () => { if (!confirm("Apagar este documento? A imagem é apagada (a cópia no email mantém-se).")) return; try { await api("anular", { id }); S.dados.faturas = S.dados.faturas.filter((x) => x.id !== id); desenharLista(); F.fechar(); } catch (e) { toast(e.message); } };
 }
-const chaveF = (f) => f.nif ? "n:" + f.nif : f.fornecedor_txt ? "t:" + f.fornecedor_txt.trim().toLowerCase() : "x:";
+const chaveF = (f) => { const nm = (f.nif && forn(f.nif)?.nome) || f.fornecedor_txt; return nm ? "m:" + normF(nm) : f.nif ? "n:" + f.nif : "x:"; };
 const conta = (f) => !f.duplicado_de; // as repetidas não contam nos totais
 function desenharLista() {
   if (!$("#lista")) return;
@@ -407,15 +418,16 @@ function folhaFornecedor(k) {
   const f0 = L[0], nome = nomeF(f0), sup = !!S.eu?.sup;
   const pp = L.filter((f) => conta(f) && f.estado !== "paga");
   const F = folha(`<div class="sh"><span class="mono" style="width:44px;height:44px;font-size:15px">${esc(monograma(nome))}</span><h2>${esc(nome)}</h2><button class="x" data-x>✕</button></div>
-    <div class="card"><label>Nome como o conhecem (marca)</label><div style="display:flex;gap:8px"><input class="in" id="fnm" value="${esc(nome.startsWith("NIF ") || nome === "Fornecedor por identificar" ? "" : nome)}" placeholder="Ex.: Dentaltix, Dental Express…"><button class="btn" id="fnmg" hidden>Guardar</button></div>
-     <div class="info">${f0.nif ? "NIF " + esc(f0.nif) + " · " : ""}${L.filter(conta).length === 1 ? "1 fatura" : L.filter(conta).length + " faturas"}${sup && pp.length ? " · " + eur(pp.reduce((s, f) => s + (+f.total || 0), 0)) + " por pagar" : ""}</div></div>
+    <div class="card"><label>Nome como o conhecem (marca)</label><div style="display:flex;gap:8px"><input class="in" id="fnm" list="dlforn" autocomplete="off" value="${esc(nome.startsWith("NIF ") || nome === "Fornecedor por identificar" ? "" : nome)}" placeholder="Ex.: Dentaltix, Dental Express…"><button class="btn" id="fnmg" hidden>Guardar</button></div>
+     ${datalistF()}<div class="info">${[...new Set(L.map((f) => f.nif).filter(Boolean))].map((n) => "NIF " + esc(n)).join(", ")}${L.some((f) => f.nif) ? " · " : ""}${L.filter(conta).length === 1 ? "1 fatura" : L.filter(conta).length + " faturas"}${sup && pp.length ? " · " + eur(pp.reduce((s, f) => s + (+f.total || 0), 0)) + " por pagar" : ""}</div></div>
     <div class="list" style="margin-top:12px" id="fl">${L.map((f) => linha(f, true)).join("")}</div>`);
   const inp = $("#fnm", F.el), bt = $("#fnmg", F.el), ini = inp.value;
   inp.oninput = () => { bt.hidden = inp.value.trim() === ini; };
-  bt.onclick = async () => { const novo = inp.value.trim(); if (!novo && !f0.nif) return; bt.disabled = true;
-    try { await api("fornecedor", f0.nif ? { nif: f0.nif, nome: novo } : { antigo: f0.fornecedor_txt, nome: novo });
-      if (f0.nif) { const x = forn(f0.nif); if (x) x.nome = novo || null; else S.dados.fornecedores.push({ nif: f0.nif, nome: novo }); }
-      else L.forEach((f) => { f.fornecedor_txt = novo; });
+  bt.onclick = async () => { const novo = nomeCanonico(inp.value); const nifs = [...new Set(L.map((f) => f.nif).filter(Boolean))], txts = [...new Set(L.filter((f) => !f.nif && f.fornecedor_txt).map((f) => f.fornecedor_txt))];
+    if (!novo && !nifs.length) return; bt.disabled = true;
+    try { for (const n of nifs) await api("fornecedor", { nif: n, nome: novo }); for (const t of txts) await api("fornecedor", { antigo: t, nome: novo });
+      for (const n of nifs) { const x = forn(n); if (x) x.nome = novo || null; else S.dados.fornecedores.push({ nif: n, nome: novo }); }
+      L.forEach((f) => { if (!f.nif && f.fornecedor_txt) f.fornecedor_txt = novo; });
       LS.set("cache", S.dados); F.fechar(); desenharLista(); toast("Nome do fornecedor atualizado."); }
     catch (e) { toast(e.message); bt.disabled = false; } };
   $("#fl", F.el).onclick = (e) => { const r = e.target.closest("[data-id]"); if (r) folhaFatura(r.dataset.id); };
@@ -480,7 +492,7 @@ function folhaFatura(id) {
     ${alheia ? `<div class="alerta am">Atenção: esta fatura está em nome do NIF ${esc(f.nif_cliente)}, não da Couto e Jesus.</div>` : ""}
     ${incompleta(f) && pode ? '<div class="alerta am">Sem código QR: complete o fornecedor, a data e o total quando puder.</div>' : ""}
     <div class="grid">
-      <div class="full"><label>Fornecedor</label><input class="in" id="ff" ${ro} value="${esc(fo.nome || f.fornecedor_txt || "")}" placeholder="${f.nif ? "Nome do fornecedor (fica guardado para este NIF)" : "Nome do fornecedor"}"></div>
+      <div class="full"><label>Fornecedor</label>${datalistF()}<input class="in" id="ff" ${ro} list="dlforn" autocomplete="off" value="${esc(fo.nome || f.fornecedor_txt || "")}" placeholder="${f.nif ? "Nome do fornecedor (fica guardado para este NIF)" : "Nome do fornecedor"}"></div>
       <div><label>NIF do fornecedor</label><input class="in" id="fnif" ${ro} inputmode="numeric" value="${esc(f.nif || "")}"></div>
       <div><label>N.º da fatura</label><input class="in" id="fnum" ${ro} value="${esc(f.numero || "")}"></div>
       <div><label>Data</label><input class="in" id="fdat" type="date" ${ro} value="${d10(f.data)}"></div>
@@ -629,15 +641,234 @@ function barraSessao() {
   if (!b) { b = document.createElement("button"); b.id = "sesbar"; b.className = "sesbar"; document.body.appendChild(b); b.onclick = () => folhaSessao(); }
   b.innerHTML = `<span>${SES.tipo === "documento" ? "Documento" : "Fatura"} em curso · ${SES.pags.length} ${SES.pags.length === 1 ? "página" : "páginas"}</span><b>Concluir</b>`;
 }
+/* ---------------- scanner: deteção da folha, endireitar (perspetiva) e editor de recorte ---------------- */
+// procura a folha na fotografia e devolve os 4 cantos [tl,tr,br,bl] em coordenadas da imagem (ou null)
+function detetarFolha(img) {
+  const p = desenhaEm(img, 420), W = p.width, H = p.height, N = W * H;
+  const d = p.getContext("2d").getImageData(0, 0, W, H).data;
+  // "parecer papel": claro e pouco saturado
+  const S = new Float32Array(N);
+  for (let i = 0; i < N; i++) { const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2]; const mx = Math.max(r, g, b), mn = Math.min(r, g, b); S[i] = (r * 0.299 + g * 0.587 + b * 0.114) - 0.55 * (mx - mn); }
+  // desfoque (caixa 2 passagens) para apagar o texto dentro da folha
+  const blur = (a, rad) => { const t = new Float32Array(N), o = new Float32Array(N);
+    for (let y = 0; y < H; y++) { let s = 0, c = 0; for (let x = -rad; x < W; x++) { if (x + rad < W) { s += a[y * W + x + rad]; c++; } if (x - rad - 1 >= 0) { s -= a[y * W + x - rad - 1]; c--; } if (x >= 0) t[y * W + x] = s / c; } }
+    for (let x = 0; x < W; x++) { let s = 0, c = 0; for (let y = -rad; y < H; y++) { if (y + rad < H) { s += t[(y + rad) * W + x]; c++; } if (y - rad - 1 >= 0) { s -= t[(y - rad - 1) * W + x]; c--; } if (y >= 0) o[y * W + x] = s / c; } }
+    return o; };
+  const B = blur(blur(S, 3), 3);
+  // limiar de Otsu
+  let lo = 1e9, hi = -1e9; for (let i = 0; i < N; i++) { if (B[i] < lo) lo = B[i]; if (B[i] > hi) hi = B[i]; }
+  if (hi - lo < 25) return null;
+  const hist = new Array(256).fill(0), q = (v) => Math.min(255, Math.max(0, ((v - lo) / (hi - lo) * 255) | 0));
+  for (let i = 0; i < N; i++) hist[q(B[i])]++;
+  let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+  let sB = 0, wB = 0, best = 0, thr = 128;
+  for (let t = 0; t < 256; t++) { wB += hist[t]; if (!wB) continue; const wF = N - wB; if (!wF) break; sB += t * hist[t]; const v = wB * wF * (sB / wB - (sum - sB) / wF) ** 2; if (v > best) { best = v; thr = t; } }
+  const M = new Uint8Array(N); for (let i = 0; i < N; i++) M[i] = q(B[i]) > thr ? 1 : 0;
+  // maior mancha clara (com preferência pelo centro)
+  const lab = new Int32Array(N); let bestA = 0, bestL = 0, n = 0; const st = new Int32Array(N);
+  for (let s0 = 0; s0 < N; s0++) {
+    if (!M[s0] || lab[s0]) continue; n++; let top = 0, area = 0, cx = 0, cy = 0; st[top++] = s0; lab[s0] = n;
+    while (top) { const i = st[--top]; area++; const x = i % W, y = (i / W) | 0; cx += x; cy += y;
+      if (x > 0 && M[i - 1] && !lab[i - 1]) { lab[i - 1] = n; st[top++] = i - 1; } if (x < W - 1 && M[i + 1] && !lab[i + 1]) { lab[i + 1] = n; st[top++] = i + 1; }
+      if (y > 0 && M[i - W] && !lab[i - W]) { lab[i - W] = n; st[top++] = i - W; } if (y < H - 1 && M[i + W] && !lab[i + W]) { lab[i + W] = n; st[top++] = i + W; } }
+    const dc = Math.hypot(cx / area / W - 0.5, cy / area / H - 0.5), score = area * (1.2 - dc);
+    if (score > bestA) { bestA = score; bestL = n; }
+  }
+  if (!bestL) return null;
+  // pontos de fronteira da mancha → envolvente convexa
+  const pts = []; let area = 0;
+  for (let y = 0; y < H; y++) { let a = -1, b = -1; for (let x = 0; x < W; x++) if (lab[y * W + x] === bestL) { if (a < 0) a = x; b = x; area++; } if (a >= 0) { pts.push([a, y], [b + 1, y]); } }
+  if (area < N * 0.12) return null;
+  for (let x = 0; x < W; x++) { let a = -1, b = -1; for (let y = 0; y < H; y++) if (lab[y * W + x] === bestL) { if (a < 0) a = y; b = y; } if (a >= 0) pts.push([x, a], [x, b + 1]); }
+  let hull = envolvente(pts);
+  if (hull.length < 4) return null;
+  // reduz a envolvente a 4 vértices, tirando sempre o que menos área perde
+  const ar = (a, b, c) => Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
+  while (hull.length > 4) { let mi = 0, mv = 1e18; for (let i = 0; i < hull.length; i++) { const v = ar(hull[(i + hull.length - 1) % hull.length], hull[i], hull[(i + 1) % hull.length]); if (v < mv) { mv = v; mi = i; } } hull.splice(mi, 1); }
+  let quad = ordenarCantos(hull);
+  const aq = areaQuad(quad);
+  if (aq < N * 0.12 || aq / Math.max(area, 1) > 1.35) return null;
+  // margem de segurança para nunca cortar letras (≈1,5 % da diagonal)
+  quad = alargar(quad, Math.hypot(W, H) * 0.015, W, H);
+  const k = img.width / W;
+  return quad.map(([x, y]) => [x * k, y * k]);
+}
+function envolvente(P) {
+  P = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const p of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  up.pop(); lo.pop(); return lo.concat(up);
+}
+function ordenarCantos(q) {
+  const c = q.reduce((a, p) => [a[0] + p[0] / q.length, a[1] + p[1] / q.length], [0, 0]);
+  const s = q.slice().sort((a, b) => Math.atan2(a[1] - c[1], a[0] - c[0]) - Math.atan2(b[1] - c[1], b[0] - c[0]));
+  // começa no canto superior esquerdo (menor x+y), sentido dos ponteiros
+  let i0 = 0; s.forEach((p, i) => { if (p[0] + p[1] < s[i0][0] + s[i0][1]) i0 = i; });
+  return [0, 1, 2, 3].map((k) => s[(i0 + k) % 4]);
+}
+function areaQuad(q) { let a = 0; for (let i = 0; i < 4; i++) { const p = q[i], r = q[(i + 1) % 4]; a += p[0] * r[1] - r[0] * p[1]; } return Math.abs(a) / 2; }
+function alargar(q, m, W, H) {
+  const c = q.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);
+  return q.map(([x, y]) => { const dx = x - c[0], dy = y - c[1], L = Math.hypot(dx, dy) || 1; return [Math.min(W, Math.max(0, x + dx / L * m * 1.41)), Math.min(H, Math.max(0, y + dy / L * m * 1.41))]; });
+}
+const quadInteira = (img) => [[0, 0], [img.width, 0], [img.width, img.height], [0, img.height]];
+// homografia que leva o retângulo de saída (0..w,0..h) aos 4 cantos da fotografia
+function homografia(w, h, q) {
+  const src = [[0, 0], [w, 0], [w, h], [0, h]], A = [], b = [];
+  for (let i = 0; i < 4; i++) { const [x, y] = src[i], [u, v] = q[i];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u); A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v); }
+  for (let c = 0; c < 8; c++) { let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r; [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]];
+    for (let r = 0; r < 8; r++) { if (r === c) continue; const f = A[r][c] / A[c][c]; for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; } }
+  const s = b.map((v, i) => v / A[i][i]); return [...s, 1];
+}
+// endireita a folha: recorta pelos 4 cantos e corrige a perspetiva; rot = n.º de quartos de volta (sentido horário)
+function endireitar(img, q, rot = 0, maxLado = 1700) {
+  const ln = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  let w = Math.max(ln(q[0], q[1]), ln(q[3], q[2])), h = Math.max(ln(q[0], q[3]), ln(q[1], q[2]));
+  const k = Math.min(1, maxLado / Math.max(w, h)); w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
+  // origem com resolução suficiente (sem estourar a memória do telemóvel)
+  const ks = Math.min(1, 2600 / Math.max(img.width, img.height));
+  const sc = desenhaEm(img, Math.max(img.width, img.height) * ks), SW = sc.width, SH = sc.height;
+  const sd = sc.getContext("2d").getImageData(0, 0, SW, SH).data;
+  const Hm = homografia(w, h, q.map(([x, y]) => [x * ks, y * ks]));
+  const out = tela(w, h), og = out.getContext("2d"), od = og.createImageData(w, h), o = od.data;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const zx = x + 0.5, zy = y + 0.5, Z = Hm[6] * zx + Hm[7] * zy + 1;
+      let u = (Hm[0] * zx + Hm[1] * zy + Hm[2]) / Z - 0.5, v = (Hm[3] * zx + Hm[4] * zy + Hm[5]) / Z - 0.5;
+      if (u < 0) u = 0; if (v < 0) v = 0; if (u > SW - 1.001) u = SW - 1.001; if (v > SH - 1.001) v = SH - 1.001;
+      const x0 = u | 0, y0 = v | 0, fx = u - x0, fy = v - y0, i00 = (y0 * SW + x0) * 4, i10 = i00 + 4, i01 = i00 + SW * 4, i11 = i01 + 4, j = (y * w + x) * 4;
+      for (let c = 0; c < 3; c++) o[j + c] = (sd[i00 + c] * (1 - fx) + sd[i10 + c] * fx) * (1 - fy) + (sd[i01 + c] * (1 - fx) + sd[i11 + c] * fx) * fy;
+      o[j + 3] = 255;
+    }
+  }
+  og.putImageData(od, 0, 0);
+  rot = ((rot % 4) + 4) % 4; if (!rot) return out;
+  const r = tela(rot % 2 ? h : w, rot % 2 ? w : h), rg = r.getContext("2d");
+  rg.translate(r.width / 2, r.height / 2); rg.rotate(rot * Math.PI / 2); rg.drawImage(out, -w / 2, -h / 2); return r;
+}
+// contraste: ponto branco e preto pelos percentis (fundo limpo, letras nítidas)
+function melhorarContraste(out) {
+  const go = out.getContext("2d"); const im = go.getImageData(0, 0, out.width, out.height); const d = im.data; const M = out.width * out.height;
+  const h2 = new Array(256).fill(0); for (let i = 0; i < M; i += 3) h2[(d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) | 0]++;
+  const tot = h2.reduce((a, b) => a + b, 0); let acc = 0, lo = 0, hi = 255;
+  for (let i = 0; i < 256; i++) { acc += h2[i]; if (acc > tot * 0.02) { lo = i; break; } }
+  acc = 0; for (let i = 255; i >= 0; i--) { acc += h2[i]; if (acc > tot * 0.25) { hi = i; break; } }
+  if (hi - lo > 40) { const s = 255 / (hi - lo); for (let i = 0; i < d.length; i += 4) { for (let c = 0; c < 3; c++) { const v = (d[i + c] - lo) * s; d[i + c] = v < 0 ? 0 : v > 255 ? 255 : v; } } go.putImageData(im, 0, 0); }
+  return out;
+}
+// ecrã de recorte, ao estilo das apps de digitalização: cantos já colocados, arrastar para acertar, rodar, usar
+function editorRecorte(img, quad0, repetir) {
+  return new Promise((resolve) => {
+    const ov = document.createElement("div"); ov.className = "scn";
+    ov.innerHTML = `<div class="scn-top"><button class="scn-b" data-a="cancelar">Repetir</button><span class="scn-t">${quad0 ? "Folha encontrada — acerte os cantos se for preciso" : "Arraste os cantos até às pontas da folha"}</span><span style="width:64px"></span></div>
+      <div class="scn-area"><canvas class="scn-img"></canvas><svg class="scn-svg"></svg><canvas class="scn-lupa" width="120" height="120" hidden></canvas></div>
+      <div class="scn-bar"><button class="scn-b" data-a="inteira">Inteira</button><button class="scn-b" data-a="auto">Auto</button><button class="scn-b" data-a="rodar" aria-label="Rodar">↻</button><button class="scn-ok" data-a="usar">Usar</button></div>`;
+    document.body.appendChild(ov);
+    const area = ov.querySelector(".scn-area"), cv = ov.querySelector(".scn-img"), svg = ov.querySelector(".scn-svg"), lupa = ov.querySelector(".scn-lupa");
+    let q = (quad0 || quadInteira(img)).map((p) => p.slice()), rot = 0, auto = quad0, esc = 1, ox = 0, oy = 0, prev = null;
+    // pré-visualização leve (a imagem grande só se usa no fim)
+    prev = desenhaEm(img, 1400); const kp = prev.width / img.width;
+    function layout() {
+      const W0 = area.offsetWidth, H0 = area.offsetHeight, dpr = Math.min(2, devicePixelRatio || 1);
+      esc = rot % 2 ? Math.min((H0 - 36) / img.width, (W0 - 36) / img.height) : Math.min((W0 - 36) / img.width, (H0 - 36) / img.height);
+      const w = img.width * esc, h = img.height * esc; ox = (W0 - w) / 2; oy = (H0 - h) / 2;
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.cssText = `left:${ox}px;top:${oy}px;width:${w}px;height:${h}px`;
+      cv.getContext("2d").drawImage(prev, 0, 0, cv.width, cv.height);
+      svg.setAttribute("viewBox", `0 0 ${W0} ${H0}`); svg.style.width = W0 + "px"; svg.style.height = H0 + "px";
+      area.style.transform = rot ? `rotate(${rot * 90}deg)` : "";
+      desenha();
+    }
+    const ecr = ([x, y]) => [ox + x * esc, oy + y * esc];
+    function desenha() {
+      const P = q.map(ecr), R = { width: area.offsetWidth, height: area.offsetHeight };
+      const pol = P.map((p) => p.join(",")).join(" ");
+      svg.innerHTML = `<path d="M0 0H${R.width}V${R.height}H0Z M${P.map((p) => p.join(" ")).join(" L")}Z" fill="rgba(10,10,8,.55)" fill-rule="evenodd"/>
+        <polygon points="${pol}" fill="rgba(198,167,85,.10)" stroke="#C6A755" stroke-width="2.5" stroke-linejoin="round"/>
+        ${P.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="13" fill="rgba(255,255,255,.95)" stroke="#C6A755" stroke-width="3" data-i="${i}"/><circle cx="${p[0]}" cy="${p[1]}" r="30" fill="transparent" data-i="${i}"/>`).join("")}`;
+    }
+    // arrastar os cantos (o dedo arrasta a partir de onde tocou, com lupa para precisão)
+    let ativo = -1, dx = 0, dy = 0;
+    const local = (e) => { const R = area.getBoundingClientRect(); const x = e.clientX - (R.left + R.width / 2), y = e.clientY - (R.top + R.height / 2);
+      const a = -rot * Math.PI / 2, xr = x * Math.cos(a) - y * Math.sin(a), yr = x * Math.sin(a) + y * Math.cos(a);
+      return [xr + area.offsetWidth / 2, yr + area.offsetHeight / 2]; };
+    svg.addEventListener("pointerdown", (e) => {
+      const [x, y] = local(e); let mi = -1, md = 60; q.forEach((p, i) => { const [px, py] = ecr(p); const d = Math.hypot(px - x, py - y); if (d < md) { md = d; mi = i; } });
+      if (mi < 0) return; ativo = mi; const [px, py] = ecr(q[mi]); dx = px - x; dy = py - y; svg.setPointerCapture(e.pointerId); e.preventDefault(); mexe(e);
+    });
+    const mexe = (e) => { if (ativo < 0) return; const [x, y] = local(e);
+      q[ativo] = [Math.min(img.width, Math.max(0, (x + dx - ox) / esc)), Math.min(img.height, Math.max(0, (y + dy - oy) / esc))]; desenha();
+      const lg = lupa.getContext("2d"), [ix, iy] = q[ativo]; lg.clearRect(0, 0, 120, 120); lg.save(); lg.beginPath(); lg.arc(60, 60, 58, 0, 7); lg.clip();
+      lg.drawImage(prev, ix * kp - 30, iy * kp - 30, 60, 60, 0, 0, 120, 120); lg.restore(); lg.strokeStyle = "#C6A755"; lg.lineWidth = 2; lg.beginPath(); lg.arc(60, 60, 58, 0, 7); lg.stroke();
+      lg.beginPath(); lg.moveTo(60, 48); lg.lineTo(60, 72); lg.moveTo(48, 60); lg.lineTo(72, 60); lg.stroke();
+      const [sx, sy] = ecr(q[ativo]); lupa.hidden = false; lupa.style.left = Math.max(0, sx - 60) + "px"; lupa.style.top = Math.max(0, sy - 150) + "px"; };
+    svg.addEventListener("pointermove", mexe);
+    const larga = () => { ativo = -1; lupa.hidden = true; };
+    svg.addEventListener("pointerup", larga); svg.addEventListener("pointercancel", larga);
+    const fim = (v) => { window.removeEventListener("resize", layout); ov.remove(); resolve(v); };
+    ov.querySelector(".scn-top").onclick = ov.querySelector(".scn-bar").onclick = (e) => {
+      const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
+      if (a === "cancelar") { if (repetir) repetir(); fim(null); }
+      else if (a === "usar") fim({ quad: q, rot });
+      else if (a === "rodar") { rot = (rot + 1) % 4; layout(); }
+      else if (a === "inteira") { q = quadInteira(img); desenha(); }
+      else if (a === "auto") { const d = auto || detetarFolha(img); if (d) { q = d.map((p) => p.slice()); auto = d; desenha(); } else toast("Não encontrei a folha — acerte os cantos à mão."); }
+    };
+    window.addEventListener("resize", layout);
+    requestAnimationFrame(layout);
+  });
+}
+
+/* ---------------- fornecedores: reconhecer sem perguntar outra vez ---------------- */
+const normF = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+// nomes já usados (marca dada a um NIF ou escrita numa fatura sem QR)
+function nomesConhecidos() {
+  const m = new Map();
+  for (const x of S.dados?.fornecedores || []) if (x.nome) m.set(normF(x.nome), x.nome);
+  for (const f of S.dados?.faturas || []) if (f.fornecedor_txt && !m.has(normF(f.fornecedor_txt))) m.set(normF(f.fornecedor_txt), f.fornecedor_txt);
+  return [...m.values()].sort((a, b) => a.localeCompare(b, "pt"));
+}
+const datalistF = () => `<datalist id="dlforn">${nomesConhecidos().map((n) => `<option value="${esc(n)}">`).join("")}</datalist>`;
+// escolhe o nome já existente quando escrevem o mesmo com outra grafia ("dental express" → "Dental Express")
+const nomeCanonico = (n) => { const k = normF(n); return nomesConhecidos().find((x) => normF(x) === k) || String(n || "").trim(); };
+function nifValido(n) {
+  if (!/^\d{9}$/.test(n) || !/^[1235689]|^45|^7[0-9]/.test(n)) return false;
+  let s = 0; for (let i = 0; i < 8; i++) s += +n[i] * (9 - i); const r = 11 - (s % 11); return (r >= 10 ? 0 : r) === +n[8];
+}
+// NIFs que aparecem no texto lido da fatura (sem o da própria clínica)
+function nifsNoTexto(t) {
+  const out = []; const re = /(?<!\d)(\d{3})[ .]?(\d{3})[ .]?(\d{3})(?!\d)/g; let m;
+  while ((m = re.exec(String(t || "")))) { const n = m[1] + m[2] + m[3]; if (nifValido(n) && !NIFS_EMPRESA.includes(n) && !out.includes(n)) out.push(n); }
+  return out;
+}
+// tenta saber de quem é a fatura: 1.º por um NIF já conhecido, 2.º por um nome já usado que apareça no texto
+function reconhecerFornecedor(texto, nifQR) {
+  const nifs = nifsNoTexto(texto), t = " " + normF(texto) + " ";
+  const conhecido = nifs.find((n) => forn(n)?.nome);
+  if (!nifQR && conhecido) return { nif: conhecido, nome: forn(conhecido).nome, por: "NIF " + conhecido };
+  const nomes = nomesConhecidos().filter((n) => normF(n).length >= 4).sort((a, b) => normF(b).length - normF(a).length);
+  const porNome = nomes.find((n) => t.includes(" " + normF(n) + " "));
+  if (porNome) return { nif: nifQR ? null : nifs[0] || null, nome: porNome, por: "nome na fatura" };
+  return nifQR ? null : nifs[0] ? { nif: nifs[0], nome: null, por: "NIF " + nifs[0] } : null;
+}
+
 async function processar(file, modo) {
   processando("A preparar a fotografia…");
   let img;
   try { img = await carregarImagem(file); } catch (e) { processando(); toast(e.message); return; }
   const tipo = modo.tipo || (SES && SES.tipo) || "fatura";
+  let auto = null; try { auto = detetarFolha(img); } catch (_) {}
+  processando();
+  const rc = await editorRecorte(img, auto, () => { modoCam = modo; const i = $("#cam"); i.value = ""; i.click(); });
+  if (!rc) { if (img.close) img.close(); return; }
+  processando("A endireitar a folha…"); await new Promise((r) => setTimeout(r, 30));
+  let c; try { c = melhorarContraste(endireitar(img, rc.quad, rc.rot)); } catch (_) { c = recortarMelhorar(img); }
   let qr = null;
-  if (!modo.pagina && tipo === "fatura") { processando("A ler o código QR…"); qr = await lerQR(img).catch(() => null); }
-  processando("A recortar e a guardar…");
-  const c = recortarMelhorar(img); const jpg = aJpeg(c);
+  if (!modo.pagina && tipo === "fatura") { processando("A ler o código QR…"); qr = await lerQR(c).catch(() => null) || await lerQR(img).catch(() => null); }
+  processando("A guardar…");
+  const jpg = aJpeg(c);
   if (img.close) img.close();
   if (modo.pagina) {
     const it = { k: novoId(), t: Date.now(), fn: "pagina", p: { id: modo.pagina, imagem: jpg, w: c.width, h: c.height, chave: novoId() } };
@@ -662,7 +893,20 @@ async function processar(file, modo) {
   if (r && r.repetido) return perguntarRepetida(r.fatura, payload, jpg, qr, o);
   if (r && r.fatura) juntar(r.fatura);
   SES = { id, tipo, pags: [jpg], ocr: [lerTexto(jpg)], qr, o, f: r && r.fatura, semRede, campos: {} };
+  if (tipo === "fatura") { const s = SES; s.ocr[0].then((t) => { s.lido = true; s.auto = reconhecerFornecedor(t, (s.f && s.f.nif) || o.A || null); if (SES === s && s.repinta) s.repinta(); }).catch(() => { s.lido = true; if (SES === s && s.repinta) s.repinta(); }); }
   folhaSessao();
+}
+
+// bloco do fornecedor na folha da digitalização: se já o conhecemos, não se pergunta nada
+function blocoForn(s, precisaNome) {
+  const semQR = !s.qr;
+  if (!semQR && !precisaNome) return "";
+  const a = !s.manual ? s.auto : null;
+  if (a && a.nome) return `<div class="card fok" style="margin-top:10px;display:flex;align-items:center;gap:12px"><span class="mono">${esc(monograma(a.nome))}</span><div style="flex:1;min-width:0"><div class="fn">${esc(a.nome)}</div><div class="ds">Fornecedor reconhecido (${esc(a.por)})</div></div><button class="btn" id="qnao">Não é</button></div>`;
+  const k = semQR ? "qf" : "qn";
+  const lab = semQR ? (a && a.nif ? `Fornecedor do NIF ${esc(a.nif)} (só da primeira vez)` : "Fornecedor (opcional)") : "Nome do fornecedor como o conhecem (só da primeira vez)";
+  const aLer = semQR && !s.lido && !s.manual ? '<div class="info" style="margin-top:4px">A ler a fatura para reconhecer o fornecedor…</div>' : "";
+  return `<div style="margin-top:10px"><label>${lab}</label><input class="in" id="${k}" list="dlforn" autocomplete="off" value="${esc(s.campos[k] || "")}" placeholder="Escolha da lista ou escreva — ex.: Dental Express"></div>${aLer}${datalistF()}`;
 }
 function perguntarRepetida(f, payload, jpg, qr, o) {
   const F = folha(`<div class="ctr"><div class="ok-ic" style="background:var(--amb);color:var(--am);font:600 26px Montserrat">!</div><h2 class="tt2">Esta fatura já foi adicionada</h2>
@@ -689,12 +933,15 @@ function folhaSessao() {
     ${alheia ? `<div class="alerta am">Atenção: a fatura está em nome do NIF ${esc(o.B)}, não da Couto e Jesus.</div>` : ""}
     ${doc ? `<div style="margin-top:12px"><label>Tipo de documento</label><div class="chips" id="qcat">${CATEGORIAS.map((c) => `<button class="chip ${(s.campos.categoria || "Outro") === c ? "on" : ""}" data-c="${c}">${c}</button>`).join("")}</div></div>
       <div style="margin-top:10px"><label>Descrição curta (opcional)</label><input class="in" id="qtit" value="${esc(s.campos.titulo || "")}" placeholder="Ex.: Contrato EDP — Faíscas"></div>` : ""}
-    ${!doc && f && !s.qr ? `<div class="grid"><div class="full"><label>Fornecedor (opcional)</label><input class="in" id="qf" value="${esc(s.campos.qf || "")}" placeholder="Ex.: Dentaltix, Dental Express…"></div><div><label>Total € (opcional)</label><input class="in" id="qt" inputmode="decimal" value="${esc(s.campos.qt || "")}"></div><div><label>Data (opcional)</label><input class="in" id="qd" type="date" value="${esc(s.campos.qd || "")}"></div></div>` : ""}
-    ${precisaNome ? `<div class="grid"><div class="full"><label>Nome do fornecedor como o conhecem (só da primeira vez)</label><input class="in" id="qn" value="${esc(s.campos.qn || "")}" placeholder="Ex.: Dentaltix, Dental Express…"></div></div>` : ""}
+    ${!doc && f ? `<div id="qforn">${blocoForn(s, precisaNome)}</div>` : ""}
+    ${!doc && f && !s.qr ? `<div class="grid"><div><label>Total € (opcional)</label><input class="in" id="qt" inputmode="decimal" value="${esc(s.campos.qt || "")}"></div><div><label>Data (opcional)</label><input class="in" id="qd" type="date" value="${esc(s.campos.qd || "")}"></div></div>` : ""}
     <div class="info">Ao concluir, segue um email com o PDF ${doc ? "e um resumo do conteúdo " : ""}para <b>${destino}</b>.</div>
     <div class="acts"><button class="btn p w" id="qok">Concluir e enviar</button></div>`, () => barraSessao());
   const el = F.el;
   const guardaCampos = () => { for (const k of ["qf", "qt", "qd", "qn"]) if ($("#" + k, el)) s.campos[k] = $("#" + k, el).value; if ($("#qtit", el)) s.campos.titulo = $("#qtit", el).value; };
+  const ligaForn = () => { const b = $("#qnao", el); if (b) b.onclick = () => { s.manual = true; s.repinta(); setTimeout(() => $("#qf", el)?.focus() || $("#qn", el)?.focus(), 50); }; };
+  s.repinta = () => { const box = $("#qforn", el); if (!box || !el.isConnected) return; guardaCampos(); box.innerHTML = blocoForn(s, precisaNome); ligaForn(); };
+  ligaForn();
   if ($("#qcat", el)) $("#qcat", el).onclick = (e) => { const b = e.target.closest("[data-c]"); if (!b) return; s.campos.categoria = b.dataset.c; $("#qcat", el).querySelectorAll(".chip").forEach((x) => x.classList.toggle("on", x === b)); };
   $("#qpag", el).onclick = () => { guardaCampos(); F.fechar(); abrirCamara(s.id); };
   $("#qok", el).onclick = async (e) => { guardaCampos(); e.target.disabled = true; F.fechar(); await concluirSessao(); };
@@ -707,10 +954,13 @@ async function concluirSessao() {
   const texto = (textos || []).map((t, i) => (s.pags.length > 1 ? "[Página " + (i + 1) + "]\n" : "") + (t || "")).join("\n\n").trim();
   processando("A enviar…");
   const c = {};
-  if (s.campos.qf?.trim()) c.fornecedor_txt = s.campos.qf.trim();
+  const a = !s.manual && s.auto && s.tipo !== "documento" ? s.auto : null, temNif = !!(s.f && s.f.nif);
+  if (s.campos.qf?.trim()) { const nm = nomeCanonico(s.campos.qf); if (!temNif && a && a.nif) { c.nif = a.nif; c.fornecedor = nm; } else c.fornecedor_txt = nm; }
+  else if (a && a.nome && !temNif) { if (a.nif) c.nif = a.nif; else c.fornecedor_txt = a.nome; }
   if (s.campos.qt?.trim()) c.total = s.campos.qt.trim();
   if (s.campos.qd) c.data = s.campos.qd;
-  if (s.campos.qn?.trim()) c.fornecedor = s.campos.qn.trim();
+  if (s.campos.qn?.trim()) c.fornecedor = nomeCanonico(s.campos.qn);
+  else if (a && a.nome && temNif && !forn(s.f.nif)?.nome) c.fornecedor = a.nome;
   const pc = { id: s.id, texto, categoria: s.tipo === "documento" ? s.campos.categoria || "Outro" : undefined, titulo: s.tipo === "documento" ? s.campos.titulo || "" : undefined };
   SES = null; barraSessao();
   try {

@@ -498,9 +498,10 @@ const HOJE_ISO=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOStri
 const ABERTO={};
 const fdl=x=>x.split('-').reverse().slice(0,2).join('/');
 function segLA(c,i){const d=c.deb[i];const lk=d.s&&d.sd&&d.sd<HOJE_ISO;
- return `<div class="st sm2">${['','fat','ok','falta'].map(k=>`<button class="${d.s===k?'on ':''}k-${ST[k].c}" onclick="mudaLA('${c.id}',${i},'${k}')"><i class="dot d-${ST[k].c}"></i>${k?ST[k].t:'Por verificar'}${d.s===k&&lk?'<span class="lock" title="Marcado a '+fdl(d.sd)+' — alterar pede justificação"></span>':''}</button>`).join('')}</div>`}
+ return `<div class="st sm2">${['','fat','ok','falta'].map(k=>`<button class="${d.s===k?'on ':''}k-${ST[k].c}" onclick="mudaLA('${c.id}',${i},'${k}')"><i class="dot d-${ST[k].c}"></i>${k?ST[k].t:'Por verificar'}${d.s===k&&lk&&k!=='ok'?'<span class="lock" title="Marcado a '+fdl(d.sd)+' — alterar pede justificação (faturar não)"></span>':''}</button>`).join('')}</div>`}
 function mudaLA(cid,i,k){const c=C.find(x=>x.id===cid),d=c.deb[i];if(d.s===k)return;
- if(d.s&&d.sd&&d.sd<HOJE_ISO){
+ // faturar é o passo normal (não pede motivo); só voltar atrás ou mudar o resultado já marcado noutro dia pede justificação
+ if(d.s&&d.sd&&d.sd<HOJE_ISO&&k!=='ok'){
   modalHtml(`<h2>Justificar a alteração</h2><p class="hint">${esc(c.nome)} · ${mLab(d.m)} · ${eur(d.v)}<br>Marcado como <b>${ST[d.s].t}</b> a ${fdl(d.sd)}. Para mudar para <b>${k?ST[k].t:'Por verificar'}</b> indique o motivo — fica registado.</p>
   <label class="f">Motivo<input id="jm" placeholder="ex.: o banco devolveu o débito a 14/10"></label>
   <div style="text-align:right;margin-top:14px"><button class="btn g" onclick="okJust('${cid}',${i},'${k}')">Alterar</button></div>`);setTimeout(()=>{const e=$('jm');if(e)e.focus()},50);return}
@@ -514,7 +515,7 @@ function todosSairamOk(mes){mes=mes||LA;const rows=[];C.forEach(c=>c.deb.forEach
 function drawLanc(mes,bx,ant){const rows=[];C.filter(okU).forEach(c=>c.deb.forEach((d,i)=>{if(d.m===mes)rows.push({c,d,i})}));rows.sort((a,b)=>a.c.nome.localeCompare(b.c.nome));
  const sum=f=>rows.filter(f).reduce((a,r)=>a+r.d.v,0),cnt=f=>rows.filter(f).length;const ul=ultDia(mes);
  const fechado=rows.length&&rows.every(r=>r.d.s==='ok'||r.d.s==='falta');const porVer=cnt(r=>!r.d.s&&!(r.d.ext&&!r.d.lx));
- let h=`<div class="bh"><div><div class="k">${ant?'Mês anterior · confirmar':'Mês atual · débitos lançados'}</div><h2>${mLab(mes).replace(/^./,c=>c.toUpperCase())}</h2><p class="hint">${ant?'Confirmar os que falharam e o que ainda falta faturar.':'Verificar e faturar até dia '+ul+'. Depois do dia em que se marca, alterar pede justificação.'}</p></div></div>
+ let h=`<div class="bh"><div><div class="k">${ant?'Mês anterior · confirmar':'Mês atual · débitos lançados'}</div><h2>${mLab(mes).replace(/^./,c=>c.toUpperCase())}</h2><p class="hint">${ant?'Confirmar os que falharam e o que ainda falta faturar.':'Verificar e faturar até dia '+ul+'. Faturar nunca pede justificação; mudar outro estado depois do dia em que se marcou, sim.'}</p></div></div>
  <div class="minik"><div><small>Lançado</small><b>${eur0(sum(()=>1))}</b></div><div><small><i class="dot d-fat"></i> Saiu</small><b>${cnt(r=>r.d.s==='fat')}</b></div><div><small><i class="dot d-ok"></i> Faturado</small><b>${cnt(r=>r.d.s==='ok')}</b></div><div><small><i class="dot d-ko"></i> Falhou</small><b>${cnt(r=>r.d.s==='falta')}</b></div></div>
  <div class="bar" style="margin:4px 0 2px"><i style="width:${rows.length?cnt(r=>r.d.s==='ok')/rows.length*100:0}%;background:var(--ok)"></i><i style="width:${rows.length?cnt(r=>r.d.s==='fat')/rows.length*100:0}%;background:var(--fat)"></i><i style="width:${rows.length?cnt(r=>r.d.s==='falta')/rows.length*100:0}%;background:var(--ko)"></i></div>`;
  if(fechado&&!ABERTO[mes]){h+=`<div class="closed"><div class="ck">✓</div><div style="flex:1"><b>${mLab(mes).replace(/^./,c=>c.toUpperCase())} fechado</b><div class="mini">${cnt(r=>r.d.s==='ok')} faturados · ${cnt(r=>r.d.s==='falta')} falharam</div></div><button class="btn sm" onclick="ABERTO['${mes}']=true;drawMes()">Ver detalhes</button></div>`;$(bx).innerHTML=h+xtraHtml(mes);return}

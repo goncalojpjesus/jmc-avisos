@@ -426,6 +426,16 @@ async function lerCodigoEtiqueta(key, out, src){
     if (got.ref || got.lot) { L.status = 'auto'; L.statusMsg = 'Referência ' + (got.ref || '') + ' lida do código da etiqueta.'; render(); }
   } catch (e) { /* sem leitor de códigos: continua como antes */ }
 }
+function stockMsg(s){
+  if (!s) return '';
+  if (s.erro) return 'Stock: não foi possível descontar (' + esc(s.erro) + '). ';
+  const nome = l => l.artigo || ('por identificar' + (l.ref ? ' ' + l.ref : ''));
+  if (s.antesDoInicio) return 'Stock: cirurgia anterior ao início do inventário, nada descontado. ';
+  if (s.teste) return 'Stock (teste, nada descontado): ' + esc((s.linhas || []).map(nome).join(', ') || 'sem artigos') + '. ';
+  const f = s.feitos || [], n = f.filter(x => x.item).length, x = f.filter(x => x.porIdentificar).length;
+  if (!f.length) return '';
+  return `Stock: ${n ? n + (n > 1 ? ' artigos descontados' : ' artigo descontado') : 'nada descontado'}${x ? `, ${x} por identificar no inventário` : ''}. `;
+}
 function linhasStock(){
   const L = [];
   for (const it of S.items) {
@@ -452,7 +462,7 @@ function setAi(state, extra){
   $('aiDot').className = 'dot' + (state==='on' ? ' on' : '');
   $('aiText').textContent = state==='on' ? 'Leitura automática disponível' :
     state==='denied' ? 'Leitura automática não autorizada nesta vista' :
-    (extra || 'Leitura automática das etiquetas: por ligar · preencher à mão');
+    (extra || 'Ao fotografar, a referência é lida do código da etiqueta · confira o lote');
 }
 
 function dataUrlToBlob(u){
@@ -1188,8 +1198,7 @@ function finalize(send){
       draftId = null; draftRev = 0;
       const m = $('msg'); m.className = 'msg ' + (send && !r.emailSent ? 'err' : 'ok');
       m.innerHTML = (send ? (r.emailSent ? `Guia enviado a ${esc(r.to)} a partir de ${esc(r.sender)}, com cópia para a clínica. ` : `Os PDFs foram guardados, mas o email não foi enviado: ${esc(r.emailError)} `) : 'PDFs guardados na Drive. ')
-        + (r.stock && r.stock.feitos ? (() => { const f = r.stock.feitos, n = f.filter(x => x.item).length, x = f.filter(x => x.porIdentificar).length;
-            return `Stock: ${n ? n + (n > 1 ? ' artigos descontados' : ' artigo descontado') : 'nada descontado'}${x ? `, ${x} por identificar no inventário` : ''}. `; })() : r.stock && r.stock.erro ? 'Stock: não foi possível descontar (' + esc(r.stock.erro) + '). ' : '')
+        + stockMsg(r.stock)
         + `<span class="links"><a href="${esc(r.internalUrl)}" target="_blank" rel="noopener">Abrir documento interno</a><a href="${esc(r.patientUrl)}" target="_blank" rel="noopener">Abrir guia do paciente</a></span>`;
       if (!$('report').hidden) { $('report').hidden = true; $('form').hidden = false; }
     } catch(e) { msg('Não foi possível guardar: ' + (e.message || e), 'err'); }

@@ -381,6 +381,59 @@ function get(key){
   if (!it) return null;
   return p[2] === 'c' ? it.components[+p[3]] : it;
 }
+/* ---------- código DataMatrix das etiquetas → referência (para o stock) ---------- */
+const CAT_REFS = {"109.943":["3.5","8"],"109.944":["3.5","10"],"109.945":["3.5","11.5"],"109.946":["3.5","13"],"109.947":["3.5","16"],"109.988":["3.5","18"],
+  "109.982":["4.0","8"],"109.987":["4.0","18"],"109.948":["4.3","8"],"109.949":["4.3","10"],"109.950":["4.3","11.5"],"109.951":["4.3","13"],"109.952":["4.3","16"],"109.989":["4.3","18"],
+  "109.953":["5.0","8"],"109.955":["5.0","11.5"],"109.990":["5.0","18"]};
+let zxP = null;
+function zxing(){
+  if (!zxP) zxP = new Promise((ok, ko) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/iife/reader/index.js';
+    sc.onload = () => window.ZXingWASM ? ok(window.ZXingWASM) : ko(Error('zxing')); sc.onerror = () => { zxP = null; ko(Error('zxing')); }; document.head.appendChild(sc); });
+  return zxP;
+}
+async function lerCodigos(canvas){
+  const Z = await zxing();
+  for (const k of [1, 0.6, 1.6, 0.4]) {
+    let cv = canvas;
+    if (k !== 1) { cv = document.createElement('canvas'); cv.width = Math.round(canvas.width * k); cv.height = Math.round(canvas.height * k);
+      const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(canvas, 0, 0, cv.width, cv.height); }
+    const r = await Z.readBarcodes(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height), { formats:['DataMatrix','QRCode','Code128'], tryHarder:true, maxNumberOfSymbols:4 });
+    const t = r.filter(x => x.isValid).map(x => String(x.text || '').trim()).filter(Boolean);
+    if (t.length) return t;
+  }
+  return [];
+}
+function interpretaCodigo(t){
+  const g = t.replace(/^\]d2/, '').replace(/[()]/g, '');
+  if (/^\d{3}\.\d{3,4}$/.test(t)) return { ref:t };
+  const m = g.match(/^01\d{14}(?:17\d{6})?(?:11\d{6})?10([A-Z0-9-]{1,20})/i);
+  if (m) return { lot:m[1] };
+  if (/^[A-Z]{2}-[A-Z0-9.-]{2,20}$/i.test(t)) return { ref:t };
+  return null;
+}
+async function lerCodigoEtiqueta(key, out, src){
+  try {
+    let txts = await lerCodigos(out);
+    if (!txts.length && src) txts = await lerCodigos(src);
+    const L = get(key); if (!L || !txts.length) return;
+    const got = txts.map(interpretaCodigo).filter(Boolean).reduce((a, b) => ({ ...a, ...b }), {});
+    if (got.ref) {
+      L.ref = got.ref; L.auto = [...new Set([...(L.auto||[]), 'ref'])];
+      const dim = CAT_REFS[got.ref];
+      if (dim && kind(key) === 'implante') { if (!L.diam) L.diam = dim[0]; if (!L.len) L.len = dim[1]; if (!L.brand) L.brand = 'Neodent GM Helix'; fillGroup(L); }
+    }
+    if (got.lot && !L.lot) L.lot = got.lot;
+    if (got.ref || got.lot) { L.status = 'auto'; L.statusMsg = 'Referência ' + (got.ref || '') + ' lida do código da etiqueta.'; render(); }
+  } catch (e) { /* sem leitor de códigos: continua como antes */ }
+}
+function linhasStock(){
+  const L = [];
+  for (const it of S.items) {
+    L.push({ tipo:'implante', ref:it.ref||'', lote:it.lot||'', dente:it.tooth||'', diam:it.diam||'', len:it.len||'', marca:it.brand||'' });
+    for (const c of (it.components||[])) if (c.ref || c.size || c.brand) L.push({ tipo:'componente', ref:c.ref||'', lote:c.lot||'', dente:it.tooth||'', marca:c.brand||'' });
+  }
+  return L;
+}
 function kind(key){ return key[0]==='m' ? 'material' : key.includes(':c:') ? 'componente' : 'implante'; }
 
 /* ---------- leitura automática (Claude) ---------- */
@@ -728,8 +781,9 @@ $('scanOk').onclick = () => {
   const out = warp(SC.src, SC.quad);
   const L = get(SC.key); const key = SC.key;
   if (L) { L.photo = out.toDataURL('image/jpeg', .9); L.pw = out.width; L.ph = out.height; L.status=''; L.auto=[]; }
+  const src = SC.src;
   closeScanner(); render();
-  if (sample && canImages) autoRead(key);
+  lerCodigoEtiqueta(key, out, src).finally(() => { if (sample && canImages) autoRead(key); });
 };
 document.addEventListener('keydown', e => { if (e.key==='Escape' && !$('modal').hidden) closeScanner(); });
 
@@ -1129,11 +1183,13 @@ function finalize(send){
       if (gl !== 'pt') patientPdfs.push({lang:gl, b64:await buildPdfB64('patient', gl)});
       opId = opId || uuid();
       const r = await rpc('saveImplantRegistry', { teste:!!window.JMC_TESTE, unidade:unitKey(), nome:$('patient').value.trim(), data:$('date').value,
-        email: send ? mail : '', medico:doctorName(), nImplantes:S.items.length, internalB64:ib, patientB64:pb, patientPdfs, lang:gl, sendMode:S.gsend||'lang', draftId, draftRevision:draftRev, operation:opId });
+        email: send ? mail : '', medico:doctorName(), nImplantes:S.items.length, internalB64:ib, patientB64:pb, patientPdfs, lang:gl, sendMode:S.gsend||'lang', draftId, draftRevision:draftRev, operation:opId, stock:linhasStock() });
       if (r.emailSent) { S.sent = [...(S.sent||[]), {to:r.to, at:r.sentAt}]; renderSent(); }
       draftId = null; draftRev = 0;
       const m = $('msg'); m.className = 'msg ' + (send && !r.emailSent ? 'err' : 'ok');
       m.innerHTML = (send ? (r.emailSent ? `Guia enviado a ${esc(r.to)} a partir de ${esc(r.sender)}, com cópia para a clínica. ` : `Os PDFs foram guardados, mas o email não foi enviado: ${esc(r.emailError)} `) : 'PDFs guardados na Drive. ')
+        + (r.stock && r.stock.feitos ? (() => { const f = r.stock.feitos, n = f.filter(x => x.item).length, x = f.filter(x => x.porIdentificar).length;
+            return `Stock: ${n ? n + (n > 1 ? ' artigos descontados' : ' artigo descontado') : 'nada descontado'}${x ? `, ${x} por identificar no inventário` : ''}. `; })() : r.stock && r.stock.erro ? 'Stock: não foi possível descontar (' + esc(r.stock.erro) + '). ' : '')
         + `<span class="links"><a href="${esc(r.internalUrl)}" target="_blank" rel="noopener">Abrir documento interno</a><a href="${esc(r.patientUrl)}" target="_blank" rel="noopener">Abrir guia do paciente</a></span>`;
       if (!$('report').hidden) { $('report').hidden = true; $('form').hidden = false; }
     } catch(e) { msg('Não foi possível guardar: ' + (e.message || e), 'err'); }

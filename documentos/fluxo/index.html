@@ -440,7 +440,7 @@ const total=r=>r2(ver(r,"mb")+ver(r,"num")+ver(r,"tr")+ver(r,"mbw"));
 const rets=r=>S.ret[key(r)]||[];
 const envelope=r=>partes(r)?r2(reais(r).reduce((a,p)=>a+envelope(p),0)):achou(r)!=null?achou(r):decl(r,"num");                                            // o que está no envelope para depositar
 const depositado=r=>S.deps.some(d=>d.envs.includes(key(r)));
-const difSemExplicacao=r=>partes(r)?r2(reais(r).reduce((a,p)=>a+difSemExplicacao(p),0)):r.pe!=null?r2(r.pe+total(r)-(decl(r,"mb")+decl(r,"num")+decl(r,"tr")+decl(r,"mbw"))):r2(total(r)-r.fat-(r.bc-r.antes)-ach(r).reduce((a,x)=>a+x[0],0));
+const difSemExplicacao=r=>partes(r)?r2(reais(r).reduce((a,p)=>a+difSemExplicacao(p),0)):r.pe!=null?r2(r.pe-ach(r).reduce((a,x)=>a+(x[2]||0),0)+total(r)-(decl(r,"mb")+decl(r,"num")+decl(r,"tr")+decl(r,"mbw"))):r2(total(r)-r.fat-(r.bc-r.antes)-ach(r).reduce((a,x)=>a+x[0],0));
 const confirmado=r=>{ const ps=partes(r); return ps?ps.every(p=>S.conf[key(p)]):!!S.conf[key(r)]; };
 const leu=k=>!!(N[k]&&!N[k].semLeitura);
 const lido=r=>{ const ps=partes(r); return ps?ps.some(p=>leu(key(p))):leu(key(r)); };
@@ -620,7 +620,7 @@ function painel(){
   const tD=r2(KS.reduce((a,m)=>a+decl(r,m),0)), tV=total(r);
   const sg=x=>(x>0?"+":"−")+eur(Math.abs(x));
   const explica=[]; if(r.bc&&!r.achL) explica.push(`+${eur(r.bc)}: recebidos por faturar (BC, em ${r.bcMet.toLowerCase()})`); if(r.antes) explica.push(`−${eur(r.antes)}: faturados neste dia, mas pagos noutro dia`);
-  ach(r).forEach(([v,t])=>explica.push(`${sg(v)}: ${t}`));
+  ach(r).filter(x=>x[0]).forEach(([v,t])=>explica.push(`${sg(v)}: ${t}`));
   const semCorr=r2(sem-corr.reduce((a,m)=>a+ver(r,m)-decl(r,m),0));
   corr.forEach(m=>{ const x=r2(ver(r,m)-decl(r,m));
     explica.push(m==="num"&&x<0?`${sg(x)}: numerário em falta no envelope, por justificar`:m==="num"?`${sg(x)}: numerário a mais no envelope${just?": "+just:", por justificar"}`:`${sg(x)}: ${KM[m].toLowerCase()}, encontrou ${eur(ver(r,m))} e as assistentes indicaram ${eur(decl(r,m))}`); });
@@ -747,6 +747,7 @@ function docsLinhas(X,D){
     else if(/^nota de cr/i.test(e.t)){ o.nota="Nota de crédito"+(e.liq?" da fatura "+e.liq:"")+" que não está no fecho."; }
     else if(/^recibo$/i.test(e.t)){ o.nota="Recibo (dinheiro recebido"+(e.liq?" da fatura "+e.liq:"")+") que não está no fecho."; }
     else o.nota="Faturado neste dia e fora do fecho: foi emitido depois de as assistentes importarem o iMED, ou ficou de fora.";
+    if(e.cu&&e.cu!==e.s&&!anul(e)) o.nota=(o.nota?o.nota+" ":"")+`Tem a série de ${e.s}, mas foi emitido por ${e.u}, que nesse dia faturou quase tudo em ${e.cu}: o mais provável é ter sido recebido em ${e.cu}.`;
     L.push(o); });
   const ord={warn:0,sem:1,ok:2,info:3};
   L.sort((a,b)=>ord[a.st]-ord[b.st]||(a.num<b.num?-1:a.num>b.num?1:0));
@@ -953,7 +954,7 @@ function montar(D){
     const dev=(f.dev||[]).map(x=>[x.nome||"",+x.valor||0,x.prevista||f.d,x.nota||""]);
     if(l||notas.length||dev.length) N[k]={sev:l?l.sev:"nota",sidney:l?l.linhas||[]:[],notas,dev:dev.length?dev:null,semLeitura:!l,desat:!!(l&&l.atual===false)};
     const ln={}; (f.alt||[]).forEach(a=>{ const m=KK.find(x=>KM[x]===a.campo); if(m&&(a.partes||[]).length) ln[m]=a.partes.map(p=>String(p.r||p.o||"").replace(/\s*\(proc\. undefined\)/g,"")).filter(Boolean).join("; "); }); if(Object.keys(ln).length) LN[k]=ln;
-    if(l&&(l.achados||[]).length){ ACH[k]=l.achados.map(x=>[+x.v||0,String(x.t||"")]); r.achL=true; }
+    if(l&&(l.achados||[]).length){ ACH[k]=l.achados.map(x=>[+x.v||0,String(x.t||""),x.x===true?(+x.v||0):(+x.x||0)]).filter(x=>x[0]||x[2]); r.achL=true; }
     else { const ex=r2(r.dif-r.pe-r.bc); if(Math.abs(ex)>0.005) ACH[k]=[[ex,"explicado pelos documentos e pelas justificações do fecho"]]; } };
   const g={}; D.fechos.forEach(f=>{ (g[f.d+"|"+f.c]=g[f.d+"|"+f.c]||[]).push(f); });
   Object.keys(g).sort().forEach(kk=>{ const L=g[kk], rows=L.map(linha), re=rows.filter(r=>!r.ind); if(!re.length) return;

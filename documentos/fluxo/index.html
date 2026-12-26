@@ -417,24 +417,25 @@ function tiles(){
   const porDep=R.filter(r=>!depositado(r)), nd=porDep.reduce((a,r)=>a+envelope(r),0), ne=porDep.filter(r=>envelope(r)>0).length, nb=R.filter(r=>r.bc).length;
   const rev=R.filter(r=>estado(r)==="rever").length, cf=R.filter(r=>estado(r)==="conf").length;
   const CLv=clin?[clin]:CLS, tc=c=>R.filter(r=>r.c===c).reduce((a,r)=>a+total(r)-medTot(r),0), tm=R.reduce((a,r)=>a+medTot(r),0), tx=t=>extras().filter(x=>x.t===t).reduce((a,x)=>a+extraVal(x),0);
-  const linhas=CLv.map(c=>[c,tc(c),""]).concat([["Consultas médicas",tm,incMed?"":"fora"],["DD",tx("dd"),""],["Cheque-dentista",tx("cd"),""]]);
-  const det={tot:`${R.length} ${R.length===1?"dia":"dias"} de fecho${xt?" e "+eur(xt)+" de "+[...new Set(extras().map(x=>x.t==="dd"?"DD":"cheque-dentista"))].join(" e "):""}${incMed?"":". Sem as consultas médicas."}`,
-    num:`${ne} ${ne===1?"envelope":"envelopes"} com dinheiro, por depositar`, bc:`${nb} ${nb===1?"dia":"dias"} com BC (recebido e ainda sem fatura)`};
+  const IM=extras().filter(x=>x.t==="im"), ic=c=>IM.filter(x=>x.c===c).reduce((a,x)=>a+extraVal(x),0), ig=IM.filter(x=>!x.c).reduce((a,x)=>a+extraVal(x),0), xi=IM.reduce((a,x)=>a+extraVal(x),0), inum=IM.reduce((a,x)=>a+x.met.num,0);
+  const linhas=CLv.map(c=>[c,tc(c)+ic(c),""]).concat(ig?[["Aveiro e Faíscas, sem separação (iMED)",ig,""]]:[]).concat([["Consultas médicas",tm,incMed?"":"fora"],["DD",tx("dd"),""],["Cheque-dentista",tx("cd"),""]]);
+  const det={tot:`${R.length} ${R.length===1?"dia":"dias"} de fecho${IM.length?", "+IM.length+(IM.length===1?" dia":" dias")+" só com iMED":""}${xt-xi?" e "+eur(xt-xi)+" de "+[...new Set(extras().filter(x=>x.t!=="im").map(x=>x.t==="dd"?"DD":"cheque-dentista"))].join(" e "):""}${incMed?"":". Sem as consultas médicas."}`,
+    num:`${ne} ${ne===1?"envelope":"envelopes"} com dinheiro, por depositar${inum?"; "+eur(inum)+" de dias só com iMED, sem envelope na app":""}`, bc:`${nb} ${nb===1?"dia":"dias"} com BC (recebido e ainda sem fatura)`};
   const tile=(id,l,v,extra)=>`<div class="tile"><button type="button" class="th" data-t="${id}" aria-expanded="${tileAb.has(id)}"><span class="l">${l}</span><span class="v">${eur(v)}</span></button>${tileAb.has(id)?`<div class="d">${det[id]}</div>`:""}${extra||""}</div>`;
-  $("tiles").innerHTML=tile("tot","Total",tot,`<dl class="quebra">${linhas.map(([n,v,f])=>`<div class="${f}"><dt>${n}${f?" (não incluídas)":""}</dt><dd>${eur(v)}</dd></div>`).join("")}</dl>`)+tile("num","Numerário",nd)+tile("bc","BC",bc);
+  $("tiles").innerHTML=tile("tot","Total",tot,`<dl class="quebra">${linhas.map(([n,v,f])=>`<div class="${f}"><dt>${n}${f?" (não incluídas)":""}</dt><dd>${eur(v)}</dd></div>`).join("")}</dl>`)+tile("num","Numerário",nd+inum)+tile("bc","BC",bc);
   $("rev").innerHTML=`Dias a rever <b class="${rev?"w":""}">${rev}</b><span>·</span>${cf} ${cf===1?"confirmado":"confirmados"} por si`;
 }
 $("tiles").addEventListener("click",e=>{ const b=e.target.closest("button[data-t]"); if(!b) return; const t=b.dataset.t; if(tileAb.has(t)) tileAb.delete(t); else tileAb.add(t); tiles(); const n=document.querySelector(`button[data-t="${t}"]`); if(n) n.focus(); });
 
 /* ---------- gráfico diário: uma barra por clínica e, quando há, uma barra do que foi faturado fora do balcão ---------- */
 const SER=[["mb","Multibanco","--s-mb"],["num","Numerário","--s-num"],["tr","Transferência","--s-tr"],["mbw","MB Way","--s-mbw"],["bc","BC","--s-bc"]];
-const XSER={dd:["Débitos diretos","--s-dd","DD"],cd:["Cheques-dentista","--s-cd","CD"]};
+const XSER={dd:["Débitos diretos","--s-dd","DD"],cd:["Cheques-dentista","--s-cd","CD"],im:["iMED, sem fecho","--s-cd","T"]};
 // faturado fora do balcão (real): 31 débitos diretos de dezembro, faturados a 18/12
 const EXTRA=[];
 /* ---------- dias sem fecho e a sua justificação ---------- */
 // A página abre sempre no ano e no mês em que estamos: a 1 de janeiro de 2027 passa a abrir em 2027, sem ninguém mexer.
 let HOJE=(()=>{ try{ return new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/Lisbon"}); }catch(e){ return new Date().toISOString().slice(0,10); } })();
-let INICIO=HOJE; const CLS=["Aveiro","Faíscas"];
+let INICIO=HOJE, INI_F=HOJE; const CLS=["Aveiro","Faíscas"];
 const ANOS=[]; for(let a=+HOJE.slice(0,4); a<=+HOJE.slice(0,4)+1; a++) ANOS.push(a);   // há sempre o ano seguinte já criado
 let ano=+HOJE.slice(0,4);
 const MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
@@ -451,19 +452,21 @@ const JUST0={};
 const fds=d=>{ const w=new Date(d+"T12:00:00").getDay(); return w===0||w===6; };
 const fecho=(d,c)=>ROWS.find(r=>r.d===d&&r.c===c);
 const just=(d,c)=>{ const m=S.just[d+"|"+c]; if(m&&m.t) return m; if(JUST0[d]) return JUST0[d]; if(FERIADOS[d]) return {t:"fer",n:FERIADOS[d]}; if(fds(d)) return {t:"fds"}; return null; };
-const TIPOS_C={fds:"fim de semana",fer:"feriado",comp:"compensação de horas",tempo:"mau tempo",fechada:"clínica fechada",ferias:"férias",outro:"outro motivo"};
+const TIPOS_C={sf:"sem faturação no iMED",fds:"fim de semana",fer:"feriado",comp:"compensação de horas",tempo:"mau tempo",fechada:"clínica fechada",ferias:"férias",outro:"outro motivo"};
 const justTxt=j=>TIPOS[j.t]+(j.n?": "+j.n:"");
 function diasEntre(a,b){ const out=[], p=n=>String(n).padStart(2,"0"); let x=new Date(a+"T12:00:00"); const fim=new Date(b+"T12:00:00");
   while(x<=fim){ out.push(x.getFullYear()+"-"+p(x.getMonth()+1)+"-"+p(x.getDate())); x=new Date(x.getTime()+864e5); } return out; }
-const extraVal=x=>clin?(clin==="Aveiro"?x.A:x.F):r2(x.A+x.F);
-const extras=()=>EXTRA.filter(x=>x.d.slice(0,7)===mes&&extraVal(x)>0);
+const extraVal=x=>clin?(clin==="Aveiro"?x.A:x.F):r2(x.A+x.F+(x.G||0));
+const extras=()=>EXTRA.filter(x=>x.d.slice(0,7)===mes&&extraVal(x)!==0);
+const imDe=(d,c)=>EXTRA.find(x=>x.t==="im"&&x.d===d&&(x.c===c||x.c===""));   // dia sem fecho na app, preenchido pelo iMED
 function chart(){
   const CL=clin?[clin]:["Aveiro","Faíscas"];
   const G=diasEntre(dIni(),dFim()).map(d=>{
-    const bars=CL.map(c=>{ const r=ROWS.find(x=>x.d===d&&x.c===c), m=r&&medDe(r), sv=k=>r2(col(r,k)-(m&&m[k]||0)), segs=r?SER.filter(([k])=>sv(k)).map(([k,n,cv])=>({n,cv,v:sv(k)})):[]; return {lab:c[0],nome:c,segs,t:segs.reduce((a,x)=>a+x.v,0)}; });
+    const bars=CL.filter(c=>fecho(d,c)||(!imDe(d,c)&&d>=INI_F)).map(c=>{ const r=ROWS.find(x=>x.d===d&&x.c===c), m=r&&medDe(r), sv=k=>r2(col(r,k)-(m&&m[k]||0)), segs=r?SER.filter(([k])=>sv(k)).map(([k,n,cv])=>({n,cv,v:sv(k)})):[]; return {lab:c[0],nome:c,segs,t:segs.reduce((a,x)=>a+x.v,0)}; });
     if(incMed) CL.forEach(c=>{ const r=ROWS.find(x=>x.d===d&&x.c===c), m=r&&medDe(r); if(m){ const segs=SER.filter(([k])=>m[k]).map(([k,n,cv])=>({n,cv,v:m[k]})); bars.push({lab:"M",nome:"Consultas médicas · "+m.q,segs,t:medTot(r)}); } });
-    extras().filter(x=>x.d===d).forEach(x=>bars.push({lab:XSER[x.t][2],nome:XSER[x.t][2],segs:[{n:XSER[x.t][0],cv:XSER[x.t][1],v:extraVal(x)}],t:extraVal(x)}));
-    const js=CL.filter(c=>!fecho(d,c)).map(c=>just(d,c)), off=js.length===CL.length&&js.every(Boolean);
+    extras().filter(x=>x.d===d).forEach(x=>{ if(x.t==="im") bars.push({lab:x.c?x.c[0]:"T",nome:(x.c||"Aveiro e Faíscas")+" · iMED, sem fecho"+(x.est?" (clínica estimada)":""),segs:SER.filter(([k])=>x.met[k]>0).map(([k,n,cv])=>({n,cv,v:x.met[k]})).concat(x.out.filter(o=>o[1]>0).map(o=>({n:o[0],cv:"--s-cd",v:o[1]}))),t:extraVal(x)});
+      else bars.push({lab:XSER[x.t][2],nome:XSER[x.t][2],segs:[{n:XSER[x.t][0],cv:XSER[x.t][1],v:extraVal(x)}],t:extraVal(x)}); });
+    const js=CL.filter(c=>!fecho(d,c)&&!imDe(d,c)).map(c=>just(d,c)), off=js.length===CL.length&&js.every(Boolean);
     return {d,off,mot:off?[...new Set(js.map(justTxt))].join(" · "):"",bars,t:bars.reduce((a,b)=>a+b.t,0)}; });
   const max=Math.max(...G.flatMap(g=>g.bars.map(b=>b.t)),1), passo=max>8000?4000:max>4000?2000:1000, topo=Math.ceil(max/passo)*passo;
   const W=1100,H=300,L=52,Rm=8,T=10,B=56, pw=W-L-Rm, ph=H-T-B, gw=pw/G.length, bw=Math.min(16,(gw-8)/Math.max(CL.length+1,...G.map(o=>o.bars.length))-2);
@@ -482,8 +485,8 @@ function chart(){
     tip.innerHTML=`<b>${dd.curto} ${dd.s}</b> · total do dia <b>${eur(o.t)}</b>`+(o.mot?`<br>${esc(o.mot)}`:"")+o.bars.map(b=>`<br><b>${esc(b.nome)}: ${eur(b.t)}</b>`+b.segs.map(sg=>`<br>&nbsp;&nbsp;${sg.n}: ${eur(sg.v)}`).join("")).join("");
     tip.hidden=false; const x=Math.min(Math.max(cb.left-bb.left+cb.width/2,110),bb.width-110); tip.style.left=x+"px"; tip.style.top=Math.max(cb.top-bb.top+40,tip.offsetHeight+4)+"px"; };
   box.querySelectorAll(".col").forEach(c=>{ c.addEventListener("mouseenter",mostra); c.addEventListener("focus",mostra); c.addEventListener("mouseleave",()=>tip.hidden=true); c.addEventListener("blur",()=>tip.hidden=true); });
-  const tipos=[...new Set(extras().map(x=>x.t))];
-  $("legend").innerHTML=SER.map(([,n,cv])=>`<span><i style="background:var(${cv})"></i>${n}</span>`).join("")+tipos.map(t=>`<span><i style="background:var(${XSER[t][1]})"></i>${XSER[t][0]}</span>`).join("");
+  const tipos=[...new Set(extras().map(x=>x.t))].filter(t=>t!=="im"), temT=extras().some(x=>x.t==="im"&&!x.c);
+  $("legend").innerHTML=SER.map(([,n,cv])=>`<span><i style="background:var(${cv})"></i>${n}</span>`).join("")+tipos.map(t=>`<span><i style="background:var(${XSER[t][1]})"></i>${XSER[t][0]}</span>`).join("")+(temT?`<span><b>T</b>&nbsp;total das duas clínicas, pelo iMED</span>`:"");
 }
 
 /* ---------- tabela diária ---------- */
@@ -492,17 +495,19 @@ function resumoDias(){
   $("diasLeg").textContent=`De ${dia(dIni()).curto} a ${dia(dFim()).curto}.${dFim()<MES_FIM?" Os dias que ainda não chegaram não contam.":""}${dIni()>MES_INI?" Os fechos nesta app começaram a "+dia(INICIO).curto+".":""} Dias úteis são os de segunda a sexta que não são feriado.`;
   $("dias").innerHTML=`<thead><tr><th class="l">Clínica</th><th>Dias úteis</th><th>Trabalhados</th><th>Não trabalhados, com motivo</th><th>Por justificar</th><th>Fins de semana</th><th>Feriados</th></tr></thead><tbody>`+CLv.map(c=>{
     let ut=0,tr=0,trF=0,pj=0,fs=0,fe=0; const mot={};
-    D.forEach(d=>{ const util=!fds(d)&&!FERIADOS[d], f=fecho(d,c), j=just(d,c); if(util) ut++;
+    D.forEach(d=>{ const util=!fds(d)&&!FERIADOS[d], f=fecho(d,c)||imDe(d,c), j=just(d,c); if(util) ut++;
       if(f){ tr++; if(!util) trF++; return; }
       if(!util){ if(fds(d)) fs++; else fe++; return; }
-      if(j) mot[j.t]=(mot[j.t]||0)+1; else pj++; });
+      if(j) mot[j.t]=(mot[j.t]||0)+1; else if(d<INI_F) mot.sf=(mot.sf||0)+1; else pj++; });
     const cm=Object.values(mot).reduce((a,b)=>a+b,0);
     return `<tr class="fx"><td class="l"><span class="cl">${c}</span></td><td>${ut}</td><td class="tot">${tr}${trF?`<small> · ${trF} em fim de semana ou feriado</small>`:""}</td><td>${cm}${cm?`<small> · ${Object.entries(mot).map(([t,n],i,a)=>(a.length>1?n+" ":"")+TIPOS_C[t]).join(", ")}</small>`:""}</td><td class="${pj?"pos":"z"}">${pj}</td><td>${fs}</td><td>${fe}</td></tr>`; }).join("")+`</tbody>`;
 }
 function tabela(){
   const R=vis(); let ult="";
   const X=extras();
-  const linhaX=(x,pri)=>{ const dd=dia(x.d); return `<tr class="fx"><td class="l dia">${pri?`${dd.curto}<small>${dd.s}</small>`:""}</td><td class="l"><span class="cl">${x.t==="dd"?"DD":"Cheque-dentista"}</span></td><td class="z">${num(0)}</td><td class="z">${num(0)}</td><td class="z">${num(0)}</td><td class="z">${num(0)}</td><td class="z">${num(0)}</td><td class="tot">${eur(extraVal(x))}</td><td>${eur(extraVal(x))}</td><td class="z">${num(0)}</td><td class="l"><span class="pill ex">${x.n} ${x.t==="dd"?"débitos diretos":"cheques-dentista"}</span></td></tr>`; };
+  const linhaX=(x,pri)=>{ const dd=dia(x.d);
+    if(x.t==="im"){ const o=x.out.filter(z=>z[1]); return `<tr class="fx"><td class="l dia">${pri?`${dd.curto}<small>${dd.s}</small>`:""}</td><td class="l"><span class="cl">${x.c||"Aveiro e Faíscas"}</span></td>${["mb","num","tr","mbw"].map(k=>`<td class="${x.met[k]?"":"z"}">${num(x.met[k])}</td>`).join("")}<td class="z">${num(0)}</td><td class="tot">${eur(extraVal(x))}</td><td>${eur(extraVal(x))}</td><td class="z">${num(0)}</td><td class="l"><span class="pill ex" title="Dia sem fecho na app: valores do iMED">iMED · ${x.n} ${x.n===1?"documento":"documentos"}</span>${x.est?`<br><small title="Antes de 28/09 a clínica é estimada pela consulta do paciente nesse dia e por quem faturou">clínica estimada</small>`:""}${o.map(z=>`<br><small>${z[0].toLowerCase()}: ${(z[1]<0?"−":"")+eur(Math.abs(z[1]))}</small>`).join("")}</td></tr>`; }
+    return `<tr class="fx"><td class="l dia">${pri?`${dd.curto}<small>${dd.s}</small>`:""}</td><td class="l"><span class="cl">${x.t==="dd"?"DD":"Cheque-dentista"}</span></td><td class="z">${num(0)}</td><td class="z">${num(0)}</td><td class="z">${num(0)}</td><td class="z">${num(0)}</td><td class="z">${num(0)}</td><td class="tot">${eur(extraVal(x))}</td><td>${eur(extraVal(x))}</td><td class="z">${num(0)}</td><td class="l"><span class="pill ex">${x.n} ${x.t==="dd"?"débitos diretos":"cheques-dentista"}</span></td></tr>`; };
   const cel=(r,g,tt,ff)=>{ const dif=r2(total(r)-r.fat);
     return `<td class="${g(r,"mb")?"":"z"}">${num(g(r,"mb"))}</td><td class="${g(r,"num")?"":"z"}">${num(g(r,"num"))}${retSum(r)?' <span class="pill ex" title="Retirado do envelope por si">−'+eur(retSum(r))+'</span>':''}</td><td class="${g(r,"tr")?"":"z"}">${num(g(r,"tr"))}</td><td class="${g(r,"mbw")?"":"z"}">${num(g(r,"mbw"))}</td><td class="${r.bc?"":"z"}">${num(r.bc)}</td>
       <td class="tot">${eur(tt(r))}</td><td>${eur(ff(r))}</td><td class="${dif>0?"pos":dif<0?"neg":"z"}">${dif?(dif>0?"+":"−")+eur(Math.abs(dif)):num(0)}</td>`; };
@@ -514,16 +519,18 @@ function tabela(){
       return `<tr data-k="${key(p)}" tabindex="0" class="sub ${S.conf[key(p)]?"cfd":""}"><td></td><td class="l">Fecho ${p.n} · ${esc(p.a)}${p.ind?' <span class="pill ex" title="Fecho do médico: já está dentro do fecho das assistentes">M</span>':p.med?' <span class="pill ex" title="Fecho do médico: soma ao total do dia">M</span>':""}</td>
         ${cel(p,col,total,x=>x.fat)}<td class="l"><span class="pill ${ep[0]}">${ep[1]}</span>${leu(key(p))?'<span class="sid" title="Lido pela Sidney">S</span>':""}</td></tr>`; }).join("");
     return h; };
-  const pillJ=(d,j)=>j?`<span class="pill ex">${esc(TIPOS[j.t])}</span>`:d>HOJE?`<span class="pill ex">Ainda por vir</span>`:`<span class="pill rever">Por justificar</span>`;
+  const pillJ=(d,j)=>j?`<span class="pill ex">${esc(TIPOS[j.t])}</span>`:d>HOJE?`<span class="pill ex">Ainda por vir</span>`:d<INI_F?`<span class="pill ex">Sem movimento</span>`:`<span class="pill rever">Por justificar</span>`;
   const linhaS=(d,c,pri,j)=>{ const dd=dia(d);      // dia sem fecho; c vazio quando a linha vale para todas as clínicas visíveis
-    return `<tr class="sf${j&&(j.t==="fds"||j.t==="fer")?" sfq":""}" data-j="${d}|${c}" tabindex="0"><td class="l dia">${pri?`${dd.curto}<small>${dd.s}</small>`:""}</td><td class="l">${c?`<span class="cl">${c}</span>`:""}</td><td class="l sfm" colspan="8">${j?esc(j.n||""):d>HOJE?"":"Sem fecho de caixa"}</td><td class="l">${pillJ(d,j)}</td></tr>`; };
+    return `<tr class="sf${j&&(j.t==="fds"||j.t==="fer")?" sfq":""}" data-j="${d}|${c}" tabindex="0"><td class="l dia">${pri?`${dd.curto}<small>${dd.s}</small>`:""}</td><td class="l">${c?`<span class="cl">${c}</span>`:""}</td><td class="l sfm" colspan="8">${j?esc(j.n||""):d>HOJE?"":d<INI_F?"Sem faturação no iMED":"Sem fecho de caixa"}</td><td class="l">${pillJ(d,j)}</td></tr>`; };
   const CLv=clin?[clin]:CLS;
   const linhas=diasEntre(dIni(),MES_FIM).map(d=>{ const fs=CLv.map(c=>fecho(d,c)), js=CLv.map(c=>just(d,c)); let h="", pri=true;
     const xs=X.filter(x=>x.d===d);
+    if(clin&&!fs[0]&&!xs.length&&EXTRA.some(x=>x.t==="im"&&x.d===d&&x.c==="")){ const dd=dia(d); return `<tr class="sf sfq"><td class="l dia">${dd.curto}<small>${dd.s}</small></td><td class="l"></td><td class="l sfm" colspan="8">Neste dia só há o total das duas clínicas (iMED). Veja em «Ambas».</td><td class="l"></td></tr>`; }
     if(fs.every(f=>!f)&&!xs.length&&js.every(j=>JSON.stringify(j)===JSON.stringify(js[0]))) return linhaS(d,CLv.length>1?"":CLv[0],true,js[0]);
-    CLv.forEach((c,i)=>{ h+=fs[i]?linhaF(fs[i],pri):linhaS(d,c,pri,js[i]); pri=false; });
-    return h+xs.map(x=>linhaX(x,false)).join(""); }).join("");
-  const s=k=>R.reduce((a,r)=>a+cT(r,k),0), xt=extras().reduce((a,x)=>a+extraVal(x),0), tt=R.reduce((a,r)=>a+tT(r),0)+xt, ff=R.reduce((a,r)=>a+fT(r),0)+xt;
+    CLv.forEach((c,i)=>{ if(fs[i]){ h+=linhaF(fs[i],pri); pri=false; } else if(!imDe(d,c)){ h+=linhaS(d,c,pri,js[i]); pri=false; } xs.filter(x=>x.t==="im"&&x.c===c).forEach(x=>{ h+=linhaX(x,pri); pri=false; }); });
+    xs.filter(x=>!(x.t==="im"&&x.c)).forEach(x=>{ h+=linhaX(x,pri); pri=false; });
+    return h; }).join("");
+  const s=k=>R.reduce((a,r)=>a+cT(r,k),0)+X.filter(x=>x.t==="im"&&x.met[k]).reduce((a,x)=>a+x.met[k],0), xt=extras().reduce((a,x)=>a+extraVal(x),0), tt=R.reduce((a,r)=>a+tT(r),0)+xt, ff=R.reduce((a,r)=>a+fT(r),0)+xt;
   $("tab").innerHTML=`<thead><tr><th class="l">Dia</th><th class="l">Clínica</th><th>Multibanco</th><th>Numerário</th><th>Transferência</th><th>MB Way</th><th>BC</th><th>Total real</th><th>Faturado (iMED)</th><th>Diferença</th><th class="l">Estado</th></tr></thead>
    <tbody>${linhas}</tbody>
    <tfoot><tr><td class="l" colspan="2">Total</td><td>${eur(s("mb"))}</td><td>${eur(s("num"))}</td><td>${eur(s("tr"))}</td><td>${num(s("mbw"))}</td><td>${eur(s("bc"))}</td><td>${eur(tt)}</td><td>${eur(ff)}</td><td>${(tt-ff>=0?"+":"−")+eur(Math.abs(tt-ff))}</td><td></td></tr></tfoot>`;
@@ -680,7 +687,7 @@ function vista(){ const v=(location.hash||"#confirmacao").slice(1), ok=["confirm
 addEventListener("hashchange",vista);
 function meses(){
   $("anos").innerHTML=ANOS.map(a=>`<button type="button" data-a="${a}" aria-pressed="${a===ano}">${a}</button>`).join("");
-  $("meses").innerHTML=MESES.map((n,i)=>{ const m=ano+"-"+String(i+1).padStart(2,"0"), tem=ROWS.some(r=>r.d.slice(0,7)===m);
+  $("meses").innerHTML=MESES.map((n,i)=>{ const m=ano+"-"+String(i+1).padStart(2,"0"), tem=ROWS.some(r=>r.d.slice(0,7)===m)||EXTRA.some(x=>x.d.slice(0,7)===m);
     return `<button type="button" data-m="${m}" aria-pressed="${m===mes}" class="${tem?"":"vz"}">${n[0].toUpperCase()+n.slice(1)}</button>`; }).join("");
   $("hSub").textContent=`Administração · Aveiro e Faíscas · ${nomeMes()} de ${ano}`;
   $("hRes").textContent="Resumo de "+nomeMes(); $("hTab").textContent="Fechos de caixa de "+nomeMes();
@@ -725,7 +732,7 @@ const nomeCurto=n=>({"Dr. Diogo Jesus":"Dr. Diogo","Dra. Mara Ventura":"Dra. Mar
 function montar(D){
   ROWS.length=0; AVISOS.length=0; EXTRA.length=0;
   [PARTS,MED,N,ACH,LN,IMED_DIF,FERIADOS,K2ID,ID2K].forEach(o=>{ for(const k in o) delete o[k]; });
-  HOJE=D.hoje; INICIO=D.inicio||D.hoje;
+  HOJE=D.hoje; INI_F=D.inicio||D.hoje; INICIO=(D.imed||[]).reduce((a,x)=>x.d.slice(0,8)+"01"<a?x.d.slice(0,8)+"01":a,INI_F);
   ANOS.length=0; for(let x=+INICIO.slice(0,4); x<=+HOJE.slice(0,4)+1; x++) ANOS.push(x);
   D.feriados.forEach(f=>FERIADOS[f.d]=f.n);
   const LE={}; D.leituras.forEach(l=>LE[l.id]=l);
@@ -758,7 +765,11 @@ function montar(D){
     const gl=L.filter(f=>!D.medicos.includes(f.a)&&+f.med.fat>0), mm=r2(gl.reduce((a,f)=>a+(+f.med.mb||0),0)+re.filter(r=>r.med).reduce((a,r)=>a+r.mb,0)), mn=r2(gl.reduce((a,f)=>a+(+f.med.num||0),0)+re.filter(r=>r.med).reduce((a,r)=>a+r.num,0));
     if(mm||mn){ const q=[...new Set(gl.flatMap(f=>f.med.q||[]).concat(re.filter(r=>r.med).map(r=>r.a)).map(nomeCurto))]; MED[kk]={q:q.join(" e ")||"médico",mb:mm,num:mn}; } });
   TODAS=ROWS.concat(Object.values(PARTS).flat());
-  const ex={}; D.extras.forEach(x=>{ const k=x.d+"|"+x.cat, o=ex[k]=ex[k]||{d:x.d,t:x.cat,A:0,F:0,n:0}; o[x.c==="Aveiro"?"A":"F"]=r2(o[x.c==="Aveiro"?"A":"F"]+ +x.total); o.n+=x.n; }); Object.values(ex).forEach(o=>EXTRA.push(o));
+  const ex={}; D.extras.forEach(x=>{ const k=x.d+"|"+x.cat, o=ex[k]=ex[k]||{d:x.d,t:x.cat,A:0,F:0,n:0}; o[x.c==="Aveiro"?"A":"F"]=r2(o[x.c==="Aveiro"?"A":"F"]+ +x.total); o.n+=x.n; }); const IMR=D.imed||[], comCl=new Set(IMR.filter(x=>x.c).map(x=>x.d));   // nos dias já separados por clínica, a linha do total não conta
+  IMR.filter(x=>x.c||!comCl.has(x.d)).forEach(x=>{ const o={d:x.d,t:"im",c:x.c||"",est:!!x.c&&x.d<INI_F,A:0,F:0,G:0,n:+x.n||0,met:{mb:+x.mb||0,num:+x.num||0,tr:+x.tr||0,mbw:+x.mbw||0},out:[["Cheque",+x.ch||0],["Anuladas, notas de crédito ou por pagar",+x.sm||0]]};
+    o[x.c==="Aveiro"?"A":x.c==="Faíscas"?"F":"G"]=r2((+x.fat||0)-(+x.dd||0)); EXTRA.push(o);
+    if(+x.dd){ const k=x.d+"|dd", e=ex[k]=ex[k]||{d:x.d,t:"dd",A:0,F:0,n:0}, sd=x.c==="Aveiro"?"A":"F"; e[sd]=r2(e[sd]+ +x.dd); e.n+=+x.ddn||0; } });
+  Object.values(ex).forEach(o=>EXTRA.push(o));
   D.alertas.forEach(a=>{ const p=String(a.chave||"").split("|"), kd=a.tipo==="sem_fecho"&&a.d&&a.c?"j:"+a.d+"|"+a.c:(ID2K[p[1]]||"");
     AVISOS.push({id:"al"+a.id,aid:a.id,t:"warn",k:kd,titulo:a.titulo,txt:(a.d?dia(a.d).curto+(a.c?" · "+a.c:"")+". ":"")+a.texto,acoes:["Já está tratado","Ignorar"]}); });
   // o que a administração já registou

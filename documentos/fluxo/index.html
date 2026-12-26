@@ -578,11 +578,11 @@ $("tab").addEventListener("keydown",e=>{ if(e.key==="Enter"){ const tx=e.target.
 
 /* ---------- detalhe do dia ---------- */
 let aberto=null;
-function abrir(k){ aberto=k; sidAberta=false; painel(); $("ov").hidden=false; }
+function abrir(k){ aberto=k; sidAberta=false; pdAberto=false; painel(); $("ov").hidden=false; }
 function fechar(){ $("ov").hidden=true; aberto=null; }
 $("ov").addEventListener("click",e=>{ if(e.target===$("ov")) fechar(); });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&!$("ov").hidden) fechar(); });
-let sidAberta=false;
+let sidAberta=false, pdAberto=false;
 function painelJust(){
   const [d,c0]=aberto.slice(2).split("|"), dd=dia(d), alvo=(c0?[c0]:(clin?[clin]:CLS)).filter(c=>!fecho(d,c)), outras=CLS.filter(c=>!alvo.includes(c)&&!fecho(d,c));
   const j=just(d,alvo[0]), man=S.just[d+"|"+alvo[0]], padrao=JUST0[d]||(FERIADOS[d]?{t:"fer",n:FERIADOS[d]}:fds(d)?{t:"fds"}:null);
@@ -651,9 +651,12 @@ function painel(){
    ${!r.ind&&(decl(r,"num")||achou(r)!=null)?`<div class="sec"><h3>Numerário do envelope</h3>
      <div class="kv"><span>Indicado no fecho</span><span>${eur(decl(r,"num"))}</span></div>
      ${achou(r)!=null?`<div class="kv"><span>Encontrado por si</span><span>${eur(achou(r))}</span></div>`:""}
-     ${rs?`<div class="kv"><span>Retirado por si</span><span>−${eur(rs)}</span></div>`:""}
+     ${rs?`<div class="kv"><span>Retirado por si${!partes(r)&&RT.length?": "+esc(RT.map(x=>x.m).join("; ")):""}</span><span>−${eur(rs)}</span></div>`:""}
+     ${porJust>0&&!S.conf[k]?`<div class="kv"><span>Por justificar ou repor no envelope</span><span class="neg">${eur(porJust)}</span></div>`:""}
      <div class="kv b"><span>Para depósito</span><span>${eur(envelope(r))}</span></div>
-     ${depositado(r)?`<div class="msg ok" style="margin-top:8px">Este envelope já entrou num depósito.</div>`:""}
+     ${porJust>0&&!S.conf[k]?`<div class="msg warn" style="margin-top:8px">Devia ter entrado ${eur(decl(r,"num"))}, mas vão ser depositados ${eur(envelope(r))}. ${eur(porJust)} não ${porJust===1?"tem":"têm"} justificação: ou escreve o motivo, ou esse valor tem de voltar ao envelope.</div>`:""}
+     ${depositado(r)?`<div class="msg ok" style="margin-top:8px">Este envelope já entrou num depósito.</div>`:partes(r)?"":pdAberto?`<div class="row" style="margin-top:10px"><label class="fld" for="pdV">Vai ser depositado (€)<input id="pdV" type="text" inputmode="decimal" value="${fmtIn(envelope(r))}"></label><label class="fld" for="pdJ" style="flex:2 1 200px">Justificação<input id="pdJ" type="text" value="${esc(RT.length===1?RT[0].m:just)}" placeholder="Ex.: retirei 110 € para um pagamento"></label></div>
+       <div class="row" style="margin-top:8px"><button type="button" class="btn small" id="pdOk">Guardar</button><button type="button" class="btn sec small" id="pdX">Cancelar</button></div>`:`<button type="button" class="btn sec small" id="pdAlt" style="margin-top:10px">Alterar o valor para depósito</button>`}
    </div>`:""}
    <button type="button" class="btn" id="pConf">${S.conf[k]?"Anular confirmação":r.parte?"Confirmar este fecho":"Confirmar este dia"}</button>`;
   $("pX").onclick=fechar;
@@ -670,6 +673,16 @@ function painel(){
   const pc=$("pCla"); if(pc) pc.onclick=()=>{ S.ped[k]=Date.now(); save(); painel(); toast("Pedido registado. O Claude faz a leitura na próxima passagem."); };
   const px=$("pPedX"); if(px) px.onclick=()=>{ delete S.ped[k]; save(); painel(); };
 
+  const pdA=$("pdAlt"); if(pdA) pdA.onclick=()=>{ pdAberto=true; painel(); const i=$("pdV"); if(i){ i.focus(); i.select(); } };
+  const pdC=$("pdX"); if(pdC) pdC.onclick=()=>{ pdAberto=false; painel(); };
+  const pdG=$("pdOk"); if(pdG) pdG.onclick=()=>{ const t=$("pdV").value.trim(), y=r2(parse(t)), x=decl(r,"num"), j=$("pdJ").value.trim();
+    if(t===""||!(y>=0)) return toast("Escreva o valor que vai ser depositado.");
+    const c=(S.chk[k]=S.chk[k]||{}), igual=Math.abs(y-x)<0.005;
+    if(igual){ c.num={ok:true}; delete S.ret[k]; }
+    else if(y<x){ c.num={ok:false,v:y}; if(j.length>=3) S.ret[k]=[{v:r2(x-y),m:j,f:"sem",em:Date.now()}]; else delete S.ret[k]; }
+    else { c.num={ok:false,v:y}; if(j) c.num.j=j; delete S.ret[k]; }
+    pdAberto=false; save(); tudo(); painel();
+    toast(igual?"Para depósito fica o valor do fecho.":y<x&&j.length<3?"Guardado. Ficam "+eur(r2(x-y))+" por justificar ou repor.":"Guardado: vão ser depositados "+eur(y)+"."); };
   $("pConf").onclick=()=>{ if(S.conf[k]) delete S.conf[k]; else S.conf[k]=Date.now(); save(); tudo(); painel(); toast(S.conf[k]?(r.parte?"Fecho confirmado.":"Dia confirmado."):"Confirmação anulada."); };
   $("panel").querySelectorAll("[data-rr]").forEach(b=>b.onclick=()=>{ S.ret[k].splice(+b.dataset.rr,1); save(); tudo(); painel(); });
   const ok=$("rOk"); if(ok) ok.onclick=()=>{ const v=r2(parse($("rV").value)), m=$("rM").value.trim();

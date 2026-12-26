@@ -58,10 +58,15 @@
   function SupabaseStore(cfg) {
     const sb = global.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true } });
     const listeners = {}; // tabela -> Set(refetch)
+    // Poupança de tráfego: nestas tabelas cada linha guarda a data da última alteração, por isso a lista completa só se lê
+    // ao abrir; depois pedem-se só as linhas que mudaram e, de 30 em 30 minutos, só os números das linhas, para tirar
+    // as que foram apagadas enquanto o tempo real esteve em baixo. O que a app recebe é igual.
+    const ALTERADO = { memos: 'updated_at', chat_messages: 'updated_at' };
+    const TUDO_MS = 1800000, FOLGA_MS = 5000;
     const channel = sb.channel('jmc-memo');
     ['memos', 'chat_messages', 'room_assignments', 'app_config'].forEach(t => {
       listeners[t] = new Set();
-      channel.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => listeners[t].forEach(fn => fn()));
+      channel.on('postgres_changes', { event: '*', schema: 'public', table: t }, p => listeners[t].forEach(fn => fn(p)));
     });
     let status = 'a ligar';
     channel.subscribe(s => { status = s; if (s === 'SUBSCRIBED') Object.values(listeners).forEach(set => set.forEach(fn => fn())); });
@@ -78,20 +83,57 @@
         limit: n => query(name, Object.assign({}, spec, { limit: n })),
         doc: id => docRef(name, id),
         onSnapshot(next, err) {
-          let timer = null, dead = false, ultimo = 0;
+          let timer = null, dead = false, ultimo = 0, completo = 0, verificado = 0, desde = null, falhou = false;
+          const cache = new Map(); // id -> linha, tal como veio do servidor
+          const inc = !(spec.where && spec.where.length) && ALTERADO[m.table];
+          const ordCol = spec.order ? ((m.order && m.order[spec.order[0]]) || (m.f[spec.order[0]] || [spec.order[0]])[0]) : null;
+          const desc = !!spec.order && spec.order[1] === 'desc';
+          const cmp = (a, b) => { // mesma ordem do servidor: nulos no fim em ascendente, no início em descendente
+            const x = a[ordCol], y = b[ordCol];
+            if (x == null || y == null) return x == null && y == null ? 0 : ((x == null ? 1 : -1) * (desc ? -1 : 1));
+            const tx = Date.parse(x), ty = Date.parse(y);
+            const d = (isNaN(tx) || isNaN(ty)) ? (x > y ? 1 : x < y ? -1 : 0) : (tx - ty || (x > y ? 1 : x < y ? -1 : 0));
+            return desc ? -d : d;
+          };
+          const emitir = () => {
+            let rows = [...cache.values()];
+            if (ordCol) rows.sort(cmp);
+            if (spec.limit && rows.length > spec.limit) { rows.slice(spec.limit).forEach(r => cache.delete(String(r.id))); rows = rows.slice(0, spec.limit); }
+            next({ docs: rows.map(r => snapDoc(String(r.id), fromRow(name, r))) });
+          };
           const run = async () => {
-            ultimo = Date.now();
-            let q = sb.from(m.table).select('*');
+            const agora = Date.now();
+            const tudo = !inc || !completo || !desde || falhou;
+            const soIds = !tudo && agora - verificado > TUDO_MS;
+            ultimo = agora;
+            let q = sb.from(m.table).select(soIds ? 'id' : '*');
             (spec.where || []).forEach(([f, op, v]) => { if (op !== '==') throw new Error('só ==');
               const d = m.f[f]; q = q.eq(d ? d[0] : f, v); });
-            if (spec.order) { const col = (m.order && m.order[spec.order[0]]) || (m.f[spec.order[0]] || [spec.order[0]])[0]; q = q.order(col, { ascending: spec.order[1] !== 'desc' }); }
-            if (spec.limit) q = q.limit(spec.limit);
+            if (tudo || soIds) {
+              if (ordCol) q = q.order(ordCol, { ascending: !desc });
+              if (spec.limit) q = q.limit(spec.limit);
+            } else q = q.gte(inc, new Date(Date.parse(desde) - FOLGA_MS).toISOString()).order(inc, { ascending: true }).limit(1000);
             const { data, error } = await q;
             if (dead) return;
-            if (error) { err && err(error); return; }
-            next({ docs: data.map(r => snapDoc(String(r.id), fromRow(name, r))) });
+            if (error) { falhou = true; err && err(error); return; }
+            falhou = false;
+            if (soIds) { // verificação de apagados: fica só o que o servidor ainda tem; se faltar cá alguma linha, lê tudo
+              verificado = agora;
+              const vivos = new Set(data.map(r => String(r.id)));
+              [...cache.keys()].forEach(k => { if (!vivos.has(k)) cache.delete(k); });
+              if (data.some(r => !cache.has(String(r.id)))) completo = 0;
+              return run();
+            }
+            if (tudo) { cache.clear(); completo = verificado = agora; }
+            else if (data.length >= 1000) completo = 0; // mudou muita coisa de uma vez: a seguir lê tudo
+            data.forEach(r => { cache.set(String(r.id), r); if (inc && r[inc] && (!desde || Date.parse(r[inc]) > Date.parse(desde))) desde = r[inc]; });
+            emitir();
           };
-          const refetch = () => { clearTimeout(timer); timer = setTimeout(run, 800); };
+          const refetch = p => {
+            // linha apagada: sai logo da lista, sem esperar pela leitura completa
+            if (inc && p && p.eventType === 'DELETE' && p.old && p.old.id != null && cache.delete(String(p.old.id))) emitir();
+            clearTimeout(timer); timer = setTimeout(run, 800);
+          };
           listeners[m.table].add(refetch); run();
           // segurança extra: com o tempo real ligado só volta a ler de 5 em 5 minutos; se o tempo real cair, lê de 30 em 30 s (poupa tráfego no Supabase)
           const poll = setInterval(() => { if (status !== 'SUBSCRIBED' || Date.now() - ultimo > 300000) run(); }, 30000);

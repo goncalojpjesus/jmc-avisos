@@ -203,6 +203,15 @@ blockquote{margin:0;padding:8px 12px;border-left:3px solid var(--line);color:var
 .av .g{flex:1;min-width:0}
 .av .g b{display:block}
 .av .g p{margin:3px 0 8px;color:var(--mut);font-size:13.5px}
+.confdep{position:fixed;right:18px;bottom:18px;z-index:15;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ok);border-radius:14px;padding:12px 16px 12px 14px;
+  box-shadow:0 10px 30px rgba(0,0,0,.14);display:grid;gap:2px;min-width:250px;max-width:calc(100% - 36px);text-align:right}
+.confdep[hidden]{display:none}
+.confdep .cd-l{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
+.confdep .cd-v{font:700 26px/1.15 var(--display);font-variant-numeric:tabular-nums;color:var(--ok)}
+.confdep .cd-s{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
+#v-confirmacao{padding-bottom:120px}
+@media (max-width:640px){.confdep{left:12px;right:12px;bottom:12px;min-width:0}}
+@media print{.confdep{display:none}}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;font-size:14px;z-index:40;max-width:calc(100% - 32px)}
 .toast[hidden]{display:none}
 @media (max-width:820px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles .tile:first-child{grid-column:1/-1}.two{grid-template-columns:minmax(0,1fr)}h1{font-size:24px}}
@@ -289,6 +298,7 @@ blockquote{margin:0;padding:8px 12px;border-left:3px solid var(--line);color:var
       <div class="scroll"><table class="t" id="tab"></table></div>
     </div>
     </div>
+    <div class="confdep" id="confDep" role="status" aria-live="polite" hidden></div>
   </section>
 
   <!-- ============ Depósitos ============ -->
@@ -705,7 +715,13 @@ function meses(){
 }
 $("anos").addEventListener("click",e=>{ const b=e.target.closest("button[data-a]"); if(!b) return; ano=+b.dataset.a; defMes(ano+mes.slice(4)); expand.clear(); tudo(); carregar(ano).catch(x=>toast(x.message)); });
 $("meses").addEventListener("click",e=>{ const b=e.target.closest("button[data-m]"); if(!b) return; defMes(b.dataset.m); expand.clear(); tudo(); });
-function tudo(){ meses(); tiles(); chart(); resumoDias(); tabela(); depositos(); avisos(); }
+// numerário dos envelopes que a administração já abriu e confirmou e que ainda não entraram num depósito (o ano todo, não só o mês à vista)
+function confDep(){ const e=$("confDep"); if(!e) return; let t=0, n=0; const por={};
+  ROWS.forEach(r=>{ if(depositado(r)) return; const ps=partes(r), L=ps?reais(r).filter(p=>S.conf[key(p)]):(S.conf[key(r)]?[r]:[]);
+    L.forEach(x=>{ const v=envelope(x); if(!(v>0)) return; t+=v; n++; por[r.c]=(por[r.c]||0)+v; }); });
+  e.hidden=false;
+  e.innerHTML=`<span class="cd-l">Numerário confirmado para depósito</span><b class="cd-v">${eur(t)}</b><span class="cd-s">${n?`${n} envelope${n>1?"s":""} confirmado${n>1?"s":""}${CLS.filter(c=>por[c]).map(c=>` · ${c} ${eur(por[c])}`).join("")}`:"Ainda não confirmou nenhum envelope por depositar."}</span>`; }
+function tudo(){ meses(); tiles(); chart(); resumoDias(); tabela(); depositos(); avisos(); confDep(); }
 
 /* ================= ligação ao Supabase ================= */
 const API="https://piudosbhockofrtiieig.supabase.co/functions/v1/fluxo";

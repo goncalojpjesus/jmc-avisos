@@ -759,11 +759,18 @@ function docsLinhas(X,D){
       (f.dev||[]).map(x=>({t:"Ficou a dever",nome:x.nome,v:Number(x.v)||0,nota:[x.nota||"",x.prevista?"previsto para "+x.prevista.slice(8,10)+"/"+x.prevista.slice(5,7):""].filter(Boolean).join(" · ")})),
       (f.antes||[]).map(x=>({t:"Pago noutro dia, faturado hoje",nome:x.nome,v:Number(x.v)||0,nota:[x.dia?"pagou a "+x.dia.slice(8,10)+"/"+x.dia.slice(5,7):"",x.nota||""].filter(Boolean).join(" · ")})))),
     fotos:daqui.flatMap(f=>[].concat((f.fotos||[]).map(x=>({ref:x.f,t:"Fatura paga com dinheiro da caixa",r:x.r||""})),
-      (Array.isArray(f.tpa)?f.tpa:[]).map(x=>x&&typeof x==="object"?x.foto:x).filter(x=>typeof x==="string"&&x.startsWith("sb:")).map(x=>({ref:x,t:"Talão do TPA",r:""}))))};
+      (Array.isArray(f.tpa)?f.tpa:[]).map(x=>x&&typeof x==="object"?x.foto:x).filter(x=>typeof x==="string"&&x.startsWith("sb:")).map(x=>({ref:x,t:"Talão do TPA",r:""}))))
+      .concat((D.ras||[]).filter(x=>x.c===X).flatMap(x=>(Array.isArray(x.tpa)?x.tpa:[]).map(y=>y&&typeof y==="object"?y.foto:y).filter(y=>typeof y==="string"&&y.startsWith("sb:")).map(y=>({ref:y,t:"Talão do TPA",r:"Fotografado no rascunho de "+(x.a||"")}))))};
+}
+function docsRas(r,D){
+  const RS=((D&&D.ras)||[]).filter(x=>x.c===r.c); if(!RS.length) return "";
+  return RS.map(x=>{ const em=x.em?new Date(+x.em):null, q=em&&!isNaN(em)?em.toLocaleDateString("pt-PT",{day:"2-digit",month:"2-digit",timeZone:"Europe/Lisbon"})+" às "+em.toLocaleTimeString("pt-PT",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Lisbon"}):"";
+    const ms=(x.met||[]).filter(m=>String(m.v||"").trim()), cf=x.conf||{};
+    return `<div class="msg info" style="margin-bottom:8px"><b>Rascunho deste dia, nunca enviado</b> · ${esc(x.a||"")}${q?", guardado a "+q:""}${x.fora?" · já retirado da vista das assistentes":""}<br>${ms.length?"O que lá estava escrito: "+ms.map(m=>`${esc(m.m)} ${esc(m.v)} €${cf[m.m]!=null?" (conferido por quem o fez)":""}`).join(" · ")+".":"Ainda sem valores escritos."}${x.fat?` Total faturado: ${esc(x.fat)} €.`:""}${x.fundo?` Fundo de caixa: ${esc(x.fundo)} €.`:""}${[x.obs,x.tpaj,x.difj].filter(Boolean).map(t=>`<br>«${esc(t)}»`).join("")}</div>`; }).join("");
 }
 function docsSec(r){
   const cab=`<div class="sh"><h3>Pacientes e documentos do dia</h3>${docsAberto?'<button type="button" class="sdb" id="dcX">Fechar a lista</button>':""}</div>`;
-  if(!docsAberto) return `<div class="sec">${cab}<p style="margin:0 0 10px;color:var(--mut);font-size:13.5px">Todos os documentos faturados neste dia, paciente a paciente, com a dupla verificação: o que ${r.imd?"está na exportação do iMED":"as assistentes importaram no fecho e o que está na sua exportação do iMED"}.</p><button type="button" class="btn sec small" id="dcB">Ver todos os documentos deste dia</button></div>`;
+  if(!docsAberto) return `<div class="sec">${cab}${docsRas(r,DOCS[r.d])}<p style="margin:0 0 10px;color:var(--mut);font-size:13.5px">Todos os documentos faturados neste dia, paciente a paciente, com a dupla verificação: o que ${r.imd?"está na exportação do iMED":"as assistentes importaram no fecho e o que está na sua exportação do iMED"}.</p><button type="button" class="btn sec small" id="dcB">Ver todos os documentos deste dia</button></div>`;
   const D=DOCS[r.d];
   if(!D) return `<div class="sec">${cab}<p style="margin:0;color:var(--mut)">A carregar os documentos…</p></div>`;
   if(D.erro) return `<div class="sec">${cab}<div class="msg warn">${esc(D.erro)}</div><button type="button" class="btn sec small" id="dcB" style="margin-top:8px">Tentar outra vez</button></div>`;
@@ -791,7 +798,7 @@ function docsSec(r){
     :!R.temFecho?`<div class="msg info">Neste dia não houve fecho desta clínica: estes são os ${R.L.length} documentos da exportação do iMED.</div>`
     :R.ver?`<div class="msg warn"><b>${R.ver} ${R.ver===1?"linha não bate":"linhas não batem"} nas duas verificações.</b> ${R.ok} ${R.ok===1?"bate":"batem"} certo${R.info?`; ${R.info} ${R.info===1?"é só":"são só"} para saber`:""}.</div>`
     :`<div class="msg ok"><b>Tudo bate certo nas duas verificações.</b> ${R.ok} ${R.ok===1?"documento está":"documentos estão"} no fecho e na exportação, com o mesmo valor e o mesmo método${R.info?`; ${R.info} ${R.info===1?"é só":"são só"} para saber`:""}.</div>`;
-  return `<div class="sec">${cab}${resumo}
+  return `<div class="sec">${cab}${docsRas(r,D)}${resumo}
     ${R.cobre?`<p style="margin:8px 0;font-size:13px;color:var(--mut)">Faturado neste dia, na exportação: ${esc(r.c)} ${eur(R.fatX)} + ${esc(R.outra)} ${eur(R.fatO)} = <b>${eur(r2(R.fatX+R.fatO))}</b>.</p>`:""}
     <div class="dls">${R.L.map(linha).join("")||'<p style="color:var(--mut);margin:0">Sem documentos.</p>'}</div>
     ${R.extras.length?`<p class="dh">Sem documento do iMED neste dia (registado no fecho)</p>${R.extras.map(x=>`<div class="kv"><span>${esc(x.nome||"—")}<br>${esc(x.t)}${x.nota?" · "+esc(x.nota):""}</span><span>${eur(x.v)}</span></div>`).join("")}`:""}
@@ -801,7 +808,9 @@ function docsSec(r){
   </div>`;
 }
 function docsLigar(r){
-  const abre=()=>{ docsAberto=true; const d=r.d; if(!DOCS[d]||DOCS[d].erro){ delete DOCS[d]; api2("docs",{data:d}).then(x=>{ DOCS[d]=x; },e=>{ DOCS[d]={erro:e.message}; }).then(()=>{ if(aberto===key(r)) painel(); }); } painel(); };
+  const carrega=()=>{ const d=r.d; if(DOCS[d]===null||(DOCS[d]&&!DOCS[d].erro)) return; DOCS[d]=null; api2("docs",{data:d}).then(x=>{ DOCS[d]=x; },e=>{ DOCS[d]={erro:e.message}; }).then(()=>{ if(aberto===key(r)){ const y=$("panel").scrollTop; painel(); $("panel").scrollTop=y; } }); };
+  const abre=()=>{ docsAberto=true; carrega(); painel(); };
+  if(r.imd&&DOCS[r.d]===undefined) carrega();   // nos dias sem fecho, vê-se logo se ficou algum rascunho por enviar
   const b=$("dcB"); if(b) b.onclick=abre;
   const x=$("dcX"); if(x) x.onclick=()=>{ docsAberto=false; docSel=""; painel(); };
   $("panel").querySelectorAll("[data-dk]").forEach(el=>el.onclick=()=>{ const k=el.dataset.dk, y=$("panel").scrollTop; docSel=docSel===k?"":k; painel(); $("panel").scrollTop=y; });

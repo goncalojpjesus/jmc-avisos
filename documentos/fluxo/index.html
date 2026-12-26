@@ -167,6 +167,16 @@ table.t tfoot td{font-weight:700;border-bottom:0;border-top:2px solid var(--ink)
 .ck.x.on{background:var(--warn);border-color:var(--warn);color:var(--card)}
 .cfi{grid-column:1/-1}
 .sh{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}.sh h3{margin:0}
+.dls{display:flex;flex-direction:column;gap:2px;margin:8px -8px 0}
+.dl{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;align-items:start;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;border-radius:10px;padding:8px;cursor:pointer}
+.dl:hover,.dl.ab{background:var(--sunk)}.dl.warn{background:var(--warn-soft)}.dl:focus-visible{outline:2px solid var(--info);outline-offset:1px}
+.dn b{display:block;font-weight:600;overflow-wrap:anywhere}.dn small{display:block;font-size:12px;color:var(--mut)}.dn em{display:block;font-style:normal;font-size:12.5px;color:var(--mut);margin-top:2px}.dl.warn .dn em{color:var(--warn);font-weight:600}
+.dv{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.dt{display:flex;gap:4px}.dtk{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:12px;font-weight:700}
+.dtk.on{background:var(--ok-soft);color:var(--ok)}.dtk.off{background:var(--warn);color:var(--card)}
+.dd{margin:0 0 6px;padding:8px 10px;border-radius:10px;background:var(--sunk);font-size:13.5px}.dd .kv{padding:3px 0}.dd .kv span:last-child{white-space:nowrap}
+.dh{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);margin:12px 0 4px}
+.dfo{margin:6px 0}.dfo small{display:block;color:var(--mut);font-size:12.5px;margin-top:4px}.dfo img{display:block;max-width:100%;border-radius:10px;margin-top:8px;border:1px solid var(--line)}
 .sdb{display:inline-flex;white-space:nowrap;flex:none;align-items:center;gap:6px;font:inherit;font-size:13px;font-weight:600;padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 .sdb.lida{background:var(--ok-soft);border-color:transparent;color:var(--ok)}
 .sdb.ped{background:var(--warn-soft);border-color:transparent;color:var(--warn)}.sdb.ped .dot{background:var(--warn)}
@@ -578,7 +588,7 @@ $("tab").addEventListener("keydown",e=>{ if(e.key==="Enter"){ const tx=e.target.
 
 /* ---------- detalhe do dia ---------- */
 let aberto=null;
-function abrir(k){ aberto=k; sidAberta=false; pdAberto=false; painel(); $("ov").hidden=false; }
+function abrir(k){ aberto=k; sidAberta=false; pdAberto=false; docsAberto=false; docSel=""; painel(); $("ov").hidden=false; }
 function fechar(){ $("ov").hidden=true; aberto=null; }
 $("ov").addEventListener("click",e=>{ if(e.target===$("ov")) fechar(); });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&!$("ov").hidden) fechar(); });
@@ -645,6 +655,7 @@ function painel(){
      <p style="margin:8px 0 0;font-size:13px;color:var(--mut)">${porConf?`Falta conferir ${porConf} de ${KS.length} linhas.`:"Todas as linhas conferidas."}</p>
      ${r.ind||r.imd?"":`<div class="kv" style="margin-top:6px"><span>Fundo de caixa contado</span><span>${eur(r.fundo)}${r.fundo!==fundoEsp(r)?" (devia ter "+eur(fundoEsp(r))+")":""}</span></div>`}
    </div>
+   ${r.ind?"":docsSec(r)}
    ${n&&n.notas.length?`<div class="sec"><h3>Notas das assistentes</h3>${n.notas.map(s=>`<blockquote>${esc(s)}</blockquote>`).join("")}</div>`:""}
    ${n&&n.dev?`<div class="sec"><h3>Ficaram a dever</h3>${n.dev.map(([nm,v,p,nt])=>`<div class="kv"><span>${esc(nm)} · ${esc(nt)}<br>previsto para ${dia(p).curto}</span><span>${eur(v)}</span></div>`).join("")}</div>`:""}
 
@@ -659,7 +670,7 @@ function painel(){
        <div class="row" style="margin-top:8px"><button type="button" class="btn small" id="pdOk">Guardar</button><button type="button" class="btn sec small" id="pdX">Cancelar</button></div>`:`<button type="button" class="btn sec small" id="pdAlt" style="margin-top:10px">Alterar o valor para depósito</button>`}
    </div>`:""}
    <button type="button" class="btn" id="pConf">${S.conf[k]?"Anular confirmação":r.parte?"Confirmar este fecho":"Confirmar este dia"}</button>`;
-  $("pX").onclick=fechar;
+  $("pX").onclick=fechar; if(!r.ind) docsLigar(r);
   $("panel").querySelectorAll("[data-ck]").forEach(b=>b.onclick=()=>{ const m=b.dataset.ck, ok=b.dataset.v==="1", c=(S.chk[k]=S.chk[k]||{});
     if(c[m]&&c[m].ok===ok) delete c[m]; else c[m]=ok?{ok:true}:{ok:false,v:null};
     if(m==="num") delete S.ret[k];
@@ -688,6 +699,115 @@ function painel(){
   const ok=$("rOk"); if(ok) ok.onclick=()=>{ const v=r2(parse($("rV").value)), m=$("rM").value.trim();
     if(!(v>0)) return toast("Escreva o valor que retirou."); if(m.length<3) return toast("Escreva o motivo da retirada."); if(v>porJust) return toast("Só faltam "+eur(porJust)+" por justificar.");
     (S.ret[k]=S.ret[k]||[]).push({v,m,f:$("rF").value,em:Date.now()}); save(); tudo(); painel(); toast("Retirada registada."); };
+}
+
+/* ---------- documentos do dia: cada paciente, com a dupla verificação (fecho das assistentes e exportação do iMED) ---------- */
+const DOCS={}, FOTOS={};
+let docsAberto=false, docSel="";
+async function api2(fn,payload){
+  let o;
+  try{ const res=await fetch(API+"-docs",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({fn,token:TOKEN,payload:payload||{}}),cache:"no-store",referrerPolicy:"no-referrer"}); o=await res.json(); }
+  catch(e){ throw new Error("Sem ligação ao servidor."); }
+  if(o&&o.auth){ sair(false); throw new Error(o.erro||"Sessão terminada."); }
+  if(!o||!o.ok) throw new Error((o&&o.erro)||"Erro no servidor.");
+  return o.r;
+}
+const dnrm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+const dTipo=t=>/^fatura-recibo$/i.test(t)?"Fatura-recibo":/^nota de cr/i.test(t)?"Nota de crédito":t||"Documento";
+const dMet=m=>{ const x=dnrm(m); return x==="-"||!x?"":/debito direto/.test(x)?"Débito direto":/cartao|multibanco/.test(x)?"Multibanco":/numer/.test(x)?"Numerário":/transf/.test(x)?"Transferência":/mb ?way/.test(x)?"MB Way":/cheque/.test(x)?"Cheque":String(m); };
+// Junta, para uma clínica e um dia, os documentos que o fecho importou com os da exportação do iMED. Não toca no ecrã.
+function docsLinhas(X,D){
+  const E=new Map(D.exp.map(e=>[e.k,e])), L=[], daqui=D.fe.filter(f=>f.c===X), outros=D.fe.filter(f=>f.c!==X), cobre=!!(D.cobre&&D.data>=D.cobre.de&&D.data<=D.cobre.ate);
+  const igual=(a,b)=>Math.abs(Math.abs(Number(a)||0)-Math.abs(Number(b)||0))<0.005;
+  const acha=z=>{ const e=E.get(z.n), nc=E.get("NC "+z.n); if(nc&&(!e||Number(z.v)<0||(igual(nc.v,z.v)&&!igual(e.v,z.v)))) return nc; return e||null; };
+  const anul=e=>/anulad/i.test(e.e||""), liga=e=>(D.lig||[]).filter(x=>String(x.liq||"").split(/[,; ]+/).includes(e.n));
+  const pagoDepois=e=>{ const l=liga(e).filter(x=>/^recibo$/i.test(x.t)&&!/anulad/i.test(x.e||"")); return l.length?"; "+l.map(x=>`pagou ${eur(x.v)} a ${x.d.slice(8,10)}/${x.d.slice(5,7)}${dMet(x.m)?" em "+dMet(x.m).toLowerCase():""}`).join(", "):""; };
+  const visto=new Map(), devs=daqui.flatMap(f=>f.dev||[]), semLista=daqui.length>0&&daqui.every(f=>!(f.docs||[]).length);
+  daqui.forEach(f=>f.docs.forEach(z=>{ if(z.c&&z.c!==X) return; const e=acha(z); visto.set(e?e.k:"?"+z.n,{z,f,e}); }));
+  const noutro=new Map(); outros.forEach(f=>f.docs.forEach(z=>{ if(z.c&&z.c!==f.c) return; const e=acha(z); if(e) noutro.set(e.k,f); }));
+  visto.forEach(({z,f,e},k)=>{
+    const o={k,num:e?e.n:z.n.replace(/^RC /,""),tipo:e?dTipo(e.t):z.rc?"Recibo":"Documento",nome:e?e.nome:"",v:e?Number(e.v):Number(z.v)||0,met:dMet(e?e.m:z.m),fe:true,ex:!!e,st:"ok",nota:"",e,z,f};
+    if(!e){ o.st=cobre?"warn":"info"; o.nota=cobre?"Está no fecho, mas não aparece na exportação do iMED.":"A exportação do iMED ainda não cobre este dia."; }
+    else if(anul(e)&&z.an!==true){ o.st="warn"; o.nota="Anulado no iMED depois do fecho."; }
+    else if(!igual(e.v,z.v)){ o.st="warn"; o.nota=`O valor mudou depois do fecho: era ${eur(Math.abs(Number(z.v)||0))}, agora é ${eur(Math.abs(Number(e.v)))}.`; }
+    else if(dnrm(e.m)!==dnrm(z.m)){ o.st="warn"; o.nota=`O método mudou depois do fecho: era ${dMet(z.m)||"sem método"}, agora é ${dMet(e.m)||"sem método"}.`; }
+    else if(anul(e)){ o.st="info"; o.nota="Anulado. Não conta."; }
+    else if(z.cat==="dd"||/debito direto/.test(dnrm(e.m))){ o.st="info"; o.nota="Débito direto: não passa pelo balcão."; }
+    else if(z.cat==="cd"){ o.st="info"; o.nota="Cheque-dentista ou entidade: não passa pelo balcão."; }
+    else if(/^fatura$/i.test(e.t)){ o.st="info"; o.nota="Fatura a crédito: não entra no recebido deste dia"+pagoDepois(e)+"."; }
+    else if(/^nota de cr/i.test(e.t)){ o.st="info"; o.nota="Nota de crédito"+(e.liq?" da fatura "+e.liq:"")+"."; }
+    L.push(o); });
+  D.exp.forEach(e=>{ if(visto.has(e.k)) return; const fo=noutro.get(e.k); if(fo||e.s!==X) return;
+    const o={k:e.k,num:e.n,tipo:dTipo(e.t),nome:e.nome,v:Number(e.v),met:dMet(e.m),fe:false,ex:true,st:"warn",nota:"",e,z:null,f:null};
+    if(!daqui.length||semLista){ o.st=anul(e)?"info":"sem"; o.nota=anul(e)?"Anulado. Não conta.":/debito direto/.test(dnrm(e.m))?"Débito direto: não passa pelo balcão.":/^fatura$/i.test(e.t)?"Fatura a crédito"+pagoDepois(e)+".":""; }
+    else if(anul(e)){ o.st="info"; o.nota="Anulado no iMED e fora do fecho. Não conta."; }
+    else if(/debito direto/.test(dnrm(e.m))){ o.st="info"; o.nota="Débito direto, fora do fecho: não passa pelo balcão."; }
+    else if(/^fatura$/i.test(e.t)){ const d=devs.find(x=>dnrm(x.nome)===dnrm(e.nome));
+      o.st=d?"info":"warn"; o.nota=(d?`Fatura a crédito. No fecho ficou registada como devedora (${eur(Number(d.v)||0)}${d.prevista?", previsto para "+d.prevista.slice(8,10)+"/"+d.prevista.slice(5,7):""})`:"Fatura a crédito que não está no fecho nem tem devedor registado")+pagoDepois(e)+"."; }
+    else if(/^nota de cr/i.test(e.t)){ o.nota="Nota de crédito"+(e.liq?" da fatura "+e.liq:"")+" que não está no fecho."; }
+    else if(/^recibo$/i.test(e.t)){ o.nota="Recibo (dinheiro recebido"+(e.liq?" da fatura "+e.liq:"")+") que não está no fecho."; }
+    else o.nota="Faturado neste dia e fora do fecho: foi emitido depois de as assistentes importarem o iMED, ou ficou de fora.";
+    L.push(o); });
+  const ord={warn:0,sem:1,ok:2,info:3};
+  L.sort((a,b)=>ord[a.st]-ord[b.st]||(a.num<b.num?-1:a.num>b.num?1:0));
+  const conta=e=>!anul(e)&&!/^recibo$/i.test(e.t), fatDe=c=>r2(D.exp.filter(e=>conta(e)&&((noutro.get(e.k)||{}).c||(visto.has(e.k)?X:e.s))===c).reduce((a,e)=>a+Number(e.v),0));
+  const outra=X==="Aveiro"?"Faíscas":"Aveiro";
+  return {L,cobre,semLista,temFecho:daqui.length>0&&!semLista,ok:L.filter(o=>o.st==="ok").length,ver:L.filter(o=>o.st==="warn").length,info:L.filter(o=>o.st==="info").length,sem:L.filter(o=>o.st==="sem").length,
+    fatX:fatDe(X),fatO:fatDe(outra),outra,
+    extras:daqui.flatMap(f=>[].concat((f.fat||[]).map(x=>({t:"Recebido por faturar",nome:x.nome,v:Number(x.v)||0,nota:[x.motivo==="seguro"?"seguro "+(x.seguro||""):x.motivo==="tarde"?"pediu fatura mais tarde":x.motivo||"",x.nota||"",x.estado==="faturado"?"já faturado"+(x.doc?" ("+x.doc+")":""):"por faturar"].filter(Boolean).join(" · ")})),
+      (f.dev||[]).map(x=>({t:"Ficou a dever",nome:x.nome,v:Number(x.v)||0,nota:[x.nota||"",x.prevista?"previsto para "+x.prevista.slice(8,10)+"/"+x.prevista.slice(5,7):""].filter(Boolean).join(" · ")})),
+      (f.antes||[]).map(x=>({t:"Pago noutro dia, faturado hoje",nome:x.nome,v:Number(x.v)||0,nota:[x.dia?"pagou a "+x.dia.slice(8,10)+"/"+x.dia.slice(5,7):"",x.nota||""].filter(Boolean).join(" · ")})))),
+    fotos:daqui.flatMap(f=>[].concat((f.fotos||[]).map(x=>({ref:x.f,t:"Fatura paga com dinheiro da caixa",r:x.r||""})),
+      (Array.isArray(f.tpa)?f.tpa:[]).map(x=>x&&typeof x==="object"?x.foto:x).filter(x=>typeof x==="string"&&x.startsWith("sb:")).map(x=>({ref:x,t:"Talão do TPA",r:""}))))};
+}
+function docsSec(r){
+  const cab=`<div class="sh"><h3>Pacientes e documentos do dia</h3>${docsAberto?'<button type="button" class="sdb" id="dcX">Fechar a lista</button>':""}</div>`;
+  if(!docsAberto) return `<div class="sec">${cab}<p style="margin:0 0 10px;color:var(--mut);font-size:13.5px">Todos os documentos faturados neste dia, paciente a paciente, com a dupla verificação: o que ${r.imd?"está na exportação do iMED":"as assistentes importaram no fecho e o que está na sua exportação do iMED"}.</p><button type="button" class="btn sec small" id="dcB">Ver todos os documentos deste dia</button></div>`;
+  const D=DOCS[r.d];
+  if(!D) return `<div class="sec">${cab}<p style="margin:0;color:var(--mut)">A carregar os documentos…</p></div>`;
+  if(D.erro) return `<div class="sec">${cab}<div class="msg warn">${esc(D.erro)}</div><button type="button" class="btn sec small" id="dcB" style="margin-top:8px">Tentar outra vez</button></div>`;
+  const R=docsLinhas(r.c,D), dd=x=>x?x.slice(8,10)+"/"+x.slice(5,7):"";
+  const tk=(on,t)=>`<span class="dtk ${on?"on":"off"}" title="${t}: ${on?"sim":"não"}">${on?"✓":"✗"}</span>`;
+  const linha=o=>{ const ab=docSel===o.k, e=o.e, z=o.z;
+    return `<button type="button" class="dl ${o.st}${ab?" ab":""}" data-dk="${esc(o.k)}" aria-expanded="${ab}"><span class="dn"><b>${esc(o.nome||"Sem nome na exportação")}</b><small>${esc(o.tipo)} ${esc(o.num)}${o.met?" · "+esc(o.met):""}</small>${o.nota?`<em>${esc(o.nota)}</em>`:""}</span><span class="dv">${eur(o.v)}</span><span class="dt">${R.temFecho?tk(o.fe,"No fecho das assistentes"):""}${tk(o.ex,"Na exportação do iMED")}</span></button>
+    ${ab?`<div class="dd">
+      <div class="kv"><span>Documento</span><span>${esc(o.tipo)} ${esc(o.num)}</span></div>
+      <div class="kv"><span>Paciente</span><span>${esc(o.nome||"—")}</span></div>
+      <div class="kv"><span>Valor</span><span>${eur(o.v)}</span></div>
+      ${e?`<div class="kv"><span>Estado no iMED</span><span>${esc(e.e||"—")}${e.pag?" · pago a "+dd(e.pag):""}</span></div>
+      <div class="kv"><span>Método no iMED (exportação)</span><span>${esc(dMet(e.m)||"sem método")}</span></div>`:""}
+      ${z?`<div class="kv"><span>Método quando o fecho foi feito</span><span>${esc(dMet(z.m)||"sem método")}</span></div>
+      <div class="kv"><span>Fecho</span><span>${esc(o.f.a)}${o.f.seq>1?" · fecho "+o.f.seq:""}</span></div>${z.med?`<div class="kv"><span>Médico</span><span>${esc(z.med)}</span></div>`:""}`:""}
+      ${e&&e.u?`<div class="kv"><span>Emitido por</span><span>${esc(e.u)}</span></div>`:""}
+      ${e&&e.liq?`<div class="kv"><span>Liquida a fatura</span><span>${esc(e.liq)}</span></div>`:""}
+      ${e?(D.lig||[]).filter(x=>String(x.liq||"").split(/[,; ]+/).includes(e.n)).map(x=>`<div class="kv"><span>${esc(dTipo(x.t))} ${esc(x.n)} · ${dd(x.d)}${dMet(x.m)?" · "+esc(dMet(x.m)):""}</span><span>${eur(Number(x.v))}</span></div>`).join(""):""}
+      ${e&&e.art&&e.art.length?`<p class="dh">Artigos faturados</p>${e.art.map(a=>`<div class="kv"><span>${esc(a.a)}${a.q?" × "+String(a.q).replace(".",","):""}${a.o?`<br>${esc(a.o)}`:""}</span><span>${eur(Number(a.v)||0)}</span></div>`).join("")}`:""}
+      ${e&&e.info?`<p class="dh">Informações do documento</p><p style="margin:0;font-size:13px">${esc(e.info)}</p>`:""}
+    </div>`:""}`; };
+  const tot=r2(R.L.filter(o=>o.e&&!/anulad/i.test(o.e.e||"")&&!/^recibo$/i.test(o.e.t)).reduce((a,o)=>a+o.v,0));
+  const resumo=!R.cobre?`<div class="msg info">A exportação do iMED que está no arquivo ainda não cobre este dia. Só aparece o que as assistentes importaram.</div>`
+    :R.semLista?`<div class="msg info">O fecho deste dia não guardou a lista de documentos, porque foi posto no ar pela administração a partir de um rascunho. Estes são os ${R.L.length} documentos da exportação do iMED.</div>`
+    :!R.temFecho?`<div class="msg info">Neste dia não houve fecho desta clínica: estes são os ${R.L.length} documentos da exportação do iMED.</div>`
+    :R.ver?`<div class="msg warn"><b>${R.ver} ${R.ver===1?"linha não bate":"linhas não batem"} nas duas verificações.</b> ${R.ok} ${R.ok===1?"bate":"batem"} certo${R.info?`; ${R.info} ${R.info===1?"é só":"são só"} para saber`:""}.</div>`
+    :`<div class="msg ok"><b>Tudo bate certo nas duas verificações.</b> ${R.ok} ${R.ok===1?"documento está":"documentos estão"} no fecho e na exportação, com o mesmo valor e o mesmo método${R.info?`; ${R.info} ${R.info===1?"é só":"são só"} para saber`:""}.</div>`;
+  return `<div class="sec">${cab}${resumo}
+    ${R.cobre?`<p style="margin:8px 0;font-size:13px;color:var(--mut)">Faturado neste dia, na exportação: ${esc(r.c)} ${eur(R.fatX)} + ${esc(R.outra)} ${eur(R.fatO)} = <b>${eur(r2(R.fatX+R.fatO))}</b>.</p>`:""}
+    <div class="dls">${R.L.map(linha).join("")||'<p style="color:var(--mut);margin:0">Sem documentos.</p>'}</div>
+    ${R.extras.length?`<p class="dh">Sem documento do iMED neste dia (registado no fecho)</p>${R.extras.map(x=>`<div class="kv"><span>${esc(x.nome||"—")}<br>${esc(x.t)}${x.nota?" · "+esc(x.nota):""}</span><span>${eur(x.v)}</span></div>`).join("")}`:""}
+    ${R.fotos.length?`<p class="dh">Fotografias guardadas com o fecho</p>${R.fotos.map((x,i)=>{ const F=FOTOS[x.ref];
+      return `<div class="dfo"><button type="button" class="btn sec small" data-df="${i}">${F&&F.src?"Esconder":"Ver"}: ${esc(x.t.toLowerCase())}</button>${x.r?`<small>${esc(x.r)}</small>`:""}${F&&F.erro?`<div class="msg warn">${esc(F.erro)}</div>`:F&&F.src?`<img alt="${esc(x.t)}" src="${F.src}">`:F?'<small>A carregar…</small>':""}</div>`; }).join("")}`:""}
+    ${R.cobre&&D.cobre.exportado?`<p style="margin:10px 0 0;font-size:12px;color:var(--mut)">Exportação do iMED: ${esc(D.cobre.nome||"")}, de ${dd(D.cobre.exportado)} às ${esc(D.cobre.exportado.slice(11,16))}.</p>`:""}
+  </div>`;
+}
+function docsLigar(r){
+  const abre=()=>{ docsAberto=true; const d=r.d; if(!DOCS[d]||DOCS[d].erro){ delete DOCS[d]; api2("docs",{data:d}).then(x=>{ DOCS[d]=x; },e=>{ DOCS[d]={erro:e.message}; }).then(()=>{ if(aberto===key(r)) painel(); }); } painel(); };
+  const b=$("dcB"); if(b) b.onclick=abre;
+  const x=$("dcX"); if(x) x.onclick=()=>{ docsAberto=false; docSel=""; painel(); };
+  $("panel").querySelectorAll("[data-dk]").forEach(el=>el.onclick=()=>{ const k=el.dataset.dk, y=$("panel").scrollTop; docSel=docSel===k?"":k; painel(); $("panel").scrollTop=y; });
+  $("panel").querySelectorAll("[data-df]").forEach(el=>el.onclick=()=>{ const D=DOCS[r.d]; if(!D||D.erro) return; const f=docsLinhas(r.c,D).fotos[+el.dataset.df]; if(!f) return; const y=$("panel").scrollTop, volta=()=>{ if(aberto===key(r)){ painel(); $("panel").scrollTop=y; } };
+    if(FOTOS[f.ref]&&FOTOS[f.ref].src){ delete FOTOS[f.ref]; return volta(); }
+    FOTOS[f.ref]={}; volta();
+    api2("foto",{ref:f.ref}).then(o=>{ FOTOS[f.ref]={src:"data:"+(/^image\/(jpeg|png|webp)$/.test(o.tipo)?o.tipo:"image/jpeg")+";base64,"+o.b64}; },e=>{ FOTOS[f.ref]={erro:e.message}; }).then(volta); });
 }
 
 /* ---------- depósitos ---------- */
@@ -786,7 +906,10 @@ async function arqEnviar(files){ const st=$("arqS"), P=524288; let n=0, ok=0;
     if(!f.size||f.size>26214400){ toast(f.name+(f.size?": tem mais de 25 MB.":": está vazio.")); continue; }
     try{ const u=new Uint8Array(await f.arrayBuffer()), sha=[...new Uint8Array(await crypto.subtle.digest("SHA-256",u))].map(x=>x.toString(16).padStart(2,"0")).join(""), np=Math.ceil(u.length/P);
       for(let i=0;i<np;i++){ st.textContent=`A guardar ${n} de ${files.length}: ${f.name} (${Math.round(100*i/np)} %)`; await api("arq_parte",{sha,nome:f.name,tipo:f.type||"",tamanho:u.length,partes:np,i,b64:b64(u.subarray(i*P,(i+1)*P))}); }
-      ok++; }
+      ok++;
+      if(/^Documentos_de_vendas.*\.xlsx$/i.test(f.name)){ st.textContent="A ler os documentos de "+f.name+"…";
+        try{ const x=await api2("importar",{sha}); Object.keys(DOCS).forEach(k=>delete DOCS[k]); toast(x.utilizador?`${f.name}: ${x.marcados} documentos marcados como emitidos por ${x.utilizador}.`:`${f.name}: ${x.documentos} documentos lidos (${x.novos} novos), de ${x.de.slice(8,10)}/${x.de.slice(5,7)} a ${x.ate.slice(8,10)}/${x.ate.slice(5,7)}.`); }
+        catch(e){ toast(f.name+": ficou guardado, mas não foi possível ler os documentos. "+e.message); } } }
     catch(e){ toast(f.name+": não ficou guardado. "+e.message); if(!TOKEN) return; } }
   st.textContent=ok?(ok===1?"1 documento guardado.":ok+" documentos guardados."):""; arqLista(); }
 $("arqF").addEventListener("change",e=>{ const fs=[...e.target.files]; e.target.value=""; if(fs.length) arqEnviar(fs); });

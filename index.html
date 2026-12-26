@@ -32,7 +32,7 @@
 </style>
 <script src="vendor/supabase.umd.js"></script>
 <script src="config.js?v=2026.10.10-1" onerror="void 0"></script>
-<script src="js/data.js?v=2026.10.10-1"></script>
+<script src="js/data.js?v=2026.12.26-1"></script>
 <style id="wa">
 /* ---------- chat ao estilo WhatsApp ---------- */
 :root{--waBg:#EFEAE2;--waMe:#D9FDD3;--waThem:#FFFFFF;--waTx:#111B21;--waMeta:#667781;--waIc:#54656F;--waBar:#F0F2F5;--waGreen:#00A884;--waBlue:#53BDEB;--waQuote:#06CF9C}
@@ -1833,7 +1833,7 @@ addEventListener('resize',fitPanels);
 dragY('#bar','top',()=>$('topR'));dragY('#chatBtn, .chead','chat',()=>$('chatW'));
 applyPos();setInterval(applyPos,60000);
 // atualização automática: se houver versão nova publicada, recarrega (sem perder nada: os dados estão no servidor)
-const BUILD='2026.12.09-1';
+const BUILD='2026.12.26-1';
 const chkUpd=()=>{if(location.protocol!=='https:')return;fetch('version.txt?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():null).then(v=>{v=v&&v.trim();
   if(v&&v!==BUILD&&$('sheet').hidden&&$('pin').hidden&&!document.querySelector('input:focus, textarea:focus')){
     let tried='';try{tried=sessionStorage.getItem('jmc_upd')||'';}catch(e){}if(tried===v)return;try{sessionStorage.setItem('jmc_upd',v);}catch(e){}
@@ -1851,7 +1851,8 @@ render();
   STORE=db;pushSync();$('demo').hidden=db.kind!=='memoria';if(errLig){$('demo').textContent='Sem ligação ao servidor: '+errLig;}
   DB=db;COL=db.collection('memos');CCOL=db.collection('chat');SCOL=db.collection('salas');
   db.doc('config/geral').onSnapshot(d=>{if(d.exists){applyCfg(d.data());render();}},()=>{});
-  SCOL.where('dia','==',hoje()).onSnapshot(s=>{SALAS=s.docs.map(d=>d.data());render();},()=>{});
+  // salas: pede sempre as do próprio dia (a app pode ficar aberta vários dias seguidos)
+  let salasDia='',salasOff=null;const salasSub=()=>{const h=hoje();if(h===salasDia)return;salasDia=h;if(salasOff)salasOff();salasOff=SCOL.where('dia','==',h).onSnapshot(s=>{SALAS=s.docs.map(d=>d.data());render();},()=>{});};salasSub();setInterval(salasSub,60000);
   CCOL.orderBy('em','desc').limit(300).onSnapshot(s=>{CHAT=s.docs.map(d=>Object.assign({id:d.id},d.data()));
     const ids=new Set(CHAT.map(m=>m.id));if(cSeen){CHAT.forEach(m=>{if(!cSeen.has(m.id)&&forMe(m))chatArrived(m);});}cSeen=ids;render();},()=>{});
   COL.orderBy('criadoEm','desc').limit(400).onSnapshot(s=>{ROWS=s.docs.map(d=>Object.assign({id:d.id},d.data()));

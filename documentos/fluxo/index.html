@@ -808,7 +808,7 @@ function montar(D){
     if(mm||mn){ const q=[...new Set(gl.flatMap(f=>f.med.q||[]).concat(re.filter(r=>r.med).map(r=>r.a)).map(nomeCurto))]; MED[kk]={q:q.join(" e ")||"médico",mb:mm,num:mn}; } });
   TODAS=ROWS.concat(Object.values(PARTS).flat());
   const ex={}; D.extras.forEach(x=>{ const k=x.d+"|"+x.cat, o=ex[k]=ex[k]||{d:x.d,t:x.cat,A:0,F:0,n:0}; o[x.c==="Aveiro"?"A":"F"]=r2(o[x.c==="Aveiro"?"A":"F"]+ +x.total); o.n+=x.n; }); const IMR=D.imed||[], comCl=new Set(IMR.filter(x=>x.c).map(x=>x.d));   // nos dias já separados por clínica, a linha do total não conta
-  IMR.filter(x=>x.c||!comCl.has(x.d)).forEach(x=>{ const o={d:x.d,t:"im",c:x.c||"",est:!!x.c&&x.d<INI_F,A:0,F:0,G:0,n:+x.n||0,met:{mb:+x.mb||0,num:+x.num||0,tr:+x.tr||0,mbw:+x.mbw||0},out:[["Cheque",+x.ch||0],["Anuladas, notas de crédito ou por pagar",+x.sm||0]]};
+  IMR.filter(x=>(x.c||!comCl.has(x.d))&&(+x.n||+x.fat||+x.dd)).forEach(x=>{ const o={d:x.d,t:"im",c:x.c||"",est:!!x.c&&x.d<INI_F,A:0,F:0,G:0,n:+x.n||0,met:{mb:+x.mb||0,num:+x.num||0,tr:+x.tr||0,mbw:+x.mbw||0},out:[["Cheque",+x.ch||0],["Anuladas, notas de crédito ou por pagar",+x.sm||0]]};
     o[x.c==="Aveiro"?"A":x.c==="Faíscas"?"F":"G"]=r2((+x.fat||0)-(+x.dd||0)); EXTRA.push(o);
     if(+x.dd){ const k=x.d+"|dd", e=ex[k]=ex[k]||{d:x.d,t:"dd",A:0,F:0,n:0}, sd=x.c==="Aveiro"?"A":"F"; e[sd]=r2(e[sd]+ +x.dd); e.n+=+x.ddn||0; } });
   Object.values(ex).forEach(o=>EXTRA.push(o));

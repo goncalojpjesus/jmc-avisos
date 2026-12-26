@@ -230,6 +230,7 @@ blockquote{margin:0;padding:8px 12px;border-left:3px solid var(--line);color:var
       <a href="#confirmacao" data-v="confirmacao">Confirmação de fechos</a>
       <a href="#depositos" data-v="depositos">Depósitos</a>
       <a href="#avisos" data-v="avisos">Avisos<span class="n" id="navN"></span></a>
+      <a href="#arquivo" data-v="arquivo">Arquivo</a>
     </nav>
     <button type="button" class="btn sec small" id="bSair">Sair</button>
   </header>
@@ -331,6 +332,14 @@ blockquote{margin:0;padding:8px 12px;border-left:3px solid var(--line);color:var
       <h2>Avisos e aprovações</h2>
       <p class="h2s">O que a Sidney encontrou nas notas das assistentes e precisa da sua atenção.</p>
       <div id="avs"></div>
+    </div>
+  </section>
+  <section id="v-arquivo" class="view" hidden>
+    <div class="card">
+      <h2>Arquivo de documentos</h2>
+      <p class="h2s">Guarde aqui as exportações do iMED: documentos de vendas, listas de consultas e lista de utentes. Ficam na base de dados da clínica, só para a administração, e passam a poder ser consultadas pelo Claude e pela Sidney.</p>
+      <div class="row"><label class="btn" for="arqF" id="arqB" tabindex="0" style="display:inline-block">Escolher ficheiros</label><input type="file" id="arqF" multiple hidden><span class="sinc" id="arqS" role="status"></span></div>
+      <div id="arqL" style="margin-top:14px"></div>
     </div>
   </section>
 </div>
@@ -681,9 +690,9 @@ $("avs").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b
 /* ---------- filtros, importação, separadores ---------- */
 document.querySelector(".seg").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; clin=b.dataset.c; document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b)); tudo(); });
 
-function vista(){ const v=(location.hash||"#confirmacao").slice(1), ok=["confirmacao","depositos","avisos"].includes(v)?v:"confirmacao";
+function vista(){ const v=(location.hash||"#confirmacao").slice(1), ok=["confirmacao","depositos","avisos","arquivo"].includes(v)?v:"confirmacao";
   document.querySelectorAll(".view").forEach(s=>s.hidden=s.id!=="v-"+ok);
-  document.querySelectorAll(".tabs a").forEach(a=>a.dataset.v===ok?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current")); }
+  document.querySelectorAll(".tabs a").forEach(a=>a.dataset.v===ok?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current")); if(ok==="arquivo"&&TOKEN) arqLista(); }
 addEventListener("hashchange",vista);
 function meses(){
   $("anos").innerHTML=ANOS.map(a=>`<button type="button" data-a="${a}" aria-pressed="${a===ano}">${a}</button>`).join("");
@@ -711,6 +720,23 @@ async function api(fn,payload){
   if(!o||!o.ok) throw new Error((o&&o.erro)||"Erro no servidor.");
   return o.r;
 }
+/* ---------- arquivo: os ficheiros ficam guardados, tal como vêm, na base de dados da clínica ---------- */
+const b64=u=>{ let t=""; for(let i=0;i<u.length;i+=0x8000) t+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(t); };
+const tam=n=>n>=1048576?(n/1048576).toFixed(1).replace(".",",")+" MB":Math.max(1,Math.round(n/1024))+" KB";
+async function arqLista(){
+  try{ const L=await api("arq_lista");
+    $("arqL").innerHTML=L.length?`<div class="scroll"><table class="t"><thead><tr><th class="l">Documento</th><th>Tamanho</th><th class="l">Guardado por</th><th class="l">Quando</th></tr></thead><tbody>`+L.map(x=>`<tr class="fx"><td class="l">${esc(x.nome)}</td><td>${tam(+x.tamanho)}</td><td class="l">${esc(x.por)}</td><td class="l">${new Date(x.em).toLocaleString("pt-PT",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})}</td></tr>`).join("")+`</tbody></table></div>`:`<p class="h2s" style="margin:0">Ainda não há documentos guardados.</p>`; }
+  catch(e){ $("arqL").textContent=e.message; } }
+async function arqEnviar(files){ const st=$("arqS"), P=524288; let n=0, ok=0;
+  for(const f of files){ n++;
+    if(!f.size||f.size>26214400){ toast(f.name+(f.size?": tem mais de 25 MB.":": está vazio.")); continue; }
+    try{ const u=new Uint8Array(await f.arrayBuffer()), sha=[...new Uint8Array(await crypto.subtle.digest("SHA-256",u))].map(x=>x.toString(16).padStart(2,"0")).join(""), np=Math.ceil(u.length/P);
+      for(let i=0;i<np;i++){ st.textContent=`A guardar ${n} de ${files.length}: ${f.name} (${Math.round(100*i/np)} %)`; await api("arq_parte",{sha,nome:f.name,tipo:f.type||"",tamanho:u.length,partes:np,i,b64:b64(u.subarray(i*P,(i+1)*P))}); }
+      ok++; }
+    catch(e){ toast(f.name+": não ficou guardado. "+e.message); if(!TOKEN) return; } }
+  st.textContent=ok?(ok===1?"1 documento guardado.":ok+" documentos guardados."):""; arqLista(); }
+$("arqF").addEventListener("change",e=>{ const fs=[...e.target.files]; e.target.value=""; if(fs.length) arqEnviar(fs); });
+$("arqB").addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); $("arqF").click(); } });
 function mostraLogin(msg){ $("app").hidden=true; $("login").hidden=false; $("ov").hidden=true; const e=$("lErr"); e.hidden=!msg; e.textContent=msg||""; $("lCod").value=""; setTimeout(()=>$("lCod").focus(),50); }
 function sair(avisar){ const t=TOKEN; TOKEN=""; try{ sessionStorage.removeItem("fluxo-t"); }catch(e){} for(const k in ANO_CACHE) delete ANO_CACHE[k];
   if(avisar&&t) fetch(API,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({fn:"sair",token:t})}).catch(()=>{});

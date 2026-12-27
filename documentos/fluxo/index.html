@@ -175,6 +175,7 @@ table.t tfoot td{font-weight:700;border-bottom:0;border-top:2px solid var(--ink)
 .dt{display:flex;gap:4px}.dtk{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:12px;font-weight:700}
 .dtk.on{background:var(--ok-soft);color:var(--ok)}.dtk.off{background:var(--warn);color:var(--card)}
 .dd{margin:0 0 6px;padding:8px 10px;border-radius:10px;background:var(--sunk);font-size:13.5px}.dd .kv{padding:3px 0}.dd .kv span:last-child{white-space:nowrap}
+.ddw{color:var(--warn)}details.ddm{margin-top:4px}
 .dh{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);margin:12px 0 4px}
 .dfo{margin:6px 0}.dfo small{display:block;color:var(--mut);font-size:12.5px;margin-top:4px}.dfo img{display:block;max-width:100%;border-radius:10px;margin-top:8px;border:1px solid var(--line)}
 .sdb{display:inline-flex;white-space:nowrap;flex:none;align-items:center;gap:6px;font:inherit;font-size:13px;font-weight:600;padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
@@ -655,7 +656,7 @@ function painel(){
      <p style="margin:8px 0 0;font-size:13px;color:var(--mut)">${porConf?`Falta conferir ${porConf} de ${KS.length} linhas.`:"Todas as linhas conferidas."}</p>
      ${r.ind||r.imd?"":`<div class="kv" style="margin-top:6px"><span>Fundo de caixa contado</span><span>${eur(r.fundo)}${r.fundo!==fundoEsp(r)?" (devia ter "+eur(fundoEsp(r))+")":""}</span></div>`}
    </div>
-   ${r.ind?"":docsSec(r)}
+   ${r.ind?"":envSec(r)+docsSec(r)}
    ${n&&n.notas.length?`<div class="sec"><h3>Notas das assistentes</h3>${n.notas.map(s=>`<blockquote>${esc(s)}</blockquote>`).join("")}</div>`:""}
    ${n&&n.dev?`<div class="sec"><h3>Ficaram a dever</h3>${n.dev.map(([nm,v,p,nt])=>`<div class="kv"><span>${esc(nm)} · ${esc(nt)}<br>previsto para ${dia(p).curto}</span><span>${eur(v)}</span></div>`).join("")}</div>`:""}
 
@@ -670,7 +671,7 @@ function painel(){
        <div class="row" style="margin-top:8px"><button type="button" class="btn small" id="pdOk">Guardar</button><button type="button" class="btn sec small" id="pdX">Cancelar</button></div>`:`<button type="button" class="btn sec small" id="pdAlt" style="margin-top:10px">Alterar o valor para depósito</button>`}
    </div>`:""}
    <button type="button" class="btn" id="pConf">${S.conf[k]?"Anular confirmação":r.parte?"Confirmar este fecho":"Confirmar este dia"}</button>`;
-  $("pX").onclick=fechar; if(!r.ind) docsLigar(r);
+  $("pX").onclick=fechar; if(!r.ind){ docsLigar(r); envLigar(r); }
   $("panel").querySelectorAll("[data-ck]").forEach(b=>b.onclick=()=>{ const m=b.dataset.ck, ok=b.dataset.v==="1", c=(S.chk[k]=S.chk[k]||{});
     if(c[m]&&c[m].ok===ok) delete c[m]; else c[m]=ok?{ok:true}:{ok:false,v:null};
     if(m==="num") delete S.ret[k];
@@ -802,10 +803,39 @@ function docsSec(r){
     ${R.cobre?`<p style="margin:8px 0;font-size:13px;color:var(--mut)">Faturado neste dia, na exportação (faturas e faturas-recibo, menos notas de crédito; os recibos não contam): ${esc(r.c)} ${eur(R.fatX)} + ${esc(R.outra)} ${eur(R.fatO)} = <b>${eur(r2(R.fatX+R.fatO))}</b>.</p>`:""}
     <div class="dls">${R.L.map(linha).join("")||'<p style="color:var(--mut);margin:0">Sem documentos.</p>'}</div>
     ${R.extras.length?`<p class="dh">Sem documento do iMED neste dia (registado no fecho)</p>${R.extras.map(x=>`<div class="kv"><span>${esc(x.nome||"—")}<br>${esc(x.t)}${x.nota?" · "+esc(x.nota):""}</span><span>${eur(x.v)}</span></div>`).join("")}`:""}
+    ${(D.orc||[]).filter(x=>x.c===r.c).length?`<p class="dh">Orçamentos dados neste dia (não contam na faturação)</p>${D.orc.filter(x=>x.c===r.c).map(x=>`<div class="kv"><span>${esc(x.nome||"(sem nome)")}<br>${esc(x.n)} · ${esc(x.e)}${x.mod?" · "+esc(x.mod):""}${x.med?" · "+esc(x.med):""}</span><span>${eur(Number(x.v)||0)}</span></div>`).join("")}`:""}
+    ${(()=>{ const L=(D.dd||[]).filter(x=>x.c===r.c); if(!L.length) return ""; const fat=L.filter(x=>/^certo|outro_metodo/.test(x.cat)).length, nm=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"][+r.d.slice(5,7)-1];
+      const est=x=>x.cat==="certo"?"Faturado: "+(x.det||""):x.cat==="outro_metodo"?"Faturado com outro método: "+(x.det||""):x.cat==="certo_conjunto"||x.cat==="certo_nota"?(x.det||"Faturado em conjunto"):x.cat==="cobrado_sem_fatura"?"Cobrado pelo banco e sem fatura encontrada no iMED":x.cat==="valor_diferente"?"Valor faturado diferente: "+(x.det||""):"Fatura em débito direto sem débito cobrado: "+(x.det||"");
+      return `<details class="ddm"><summary class="dh" style="cursor:pointer">Débitos diretos de ${nm} · ${fat} de ${L.length} faturados</summary>${L.map(x=>`<div class="kv${/^certo|outro_metodo/.test(x.cat)?"":" ddw"}"><span>${esc(x.nome||"—")}<br>${esc(est(x))}</span><span>${eur(Number(x.v!=null?x.v:x.f)||0)}</span></div>`).join("")}</details>`; })()}
     ${R.fotos.length?`<p class="dh">Fotografias guardadas com o fecho</p>${R.fotos.map((x,i)=>{ const F=FOTOS[x.ref];
       return `<div class="dfo"><button type="button" class="btn sec small" data-df="${i}">${F&&F.src?"Esconder":"Ver"}: ${esc(x.t.toLowerCase())}</button>${x.r?`<small>${esc(x.r)}</small>`:""}${F&&F.erro?`<div class="msg warn">${esc(F.erro)}</div>`:F&&F.src?`<img alt="${esc(x.t)}" src="${F.src}">`:F?'<small>A carregar…</small>':""}</div>`; }).join("")}`:""}
     ${R.cobre&&D.cobre.exportado?`<p style="margin:10px 0 0;font-size:12px;color:var(--mut)">Exportação do iMED: ${esc(D.cobre.nome||"")}, de ${dd(D.cobre.exportado)} às ${esc(D.cobre.exportado.slice(11,16))}.</p>`:""}
   </div>`;
+}
+/* ---------- envelope do dia: fotografias tiradas pela administração, guardadas com o dia e lidas na verificação automática ---------- */
+const ENV={}; let ENVUP=false;
+function envSec(r){
+  const E=ENV[r.d], L=E&&Array.isArray(E.l)?E.l.filter(x=>x.c===r.c):[];
+  return `<div class="sec"><div class="sh"><h3>Envelope do dia</h3></div>
+    <p style="margin:0 0 8px;color:var(--mut);font-size:13.5px">Fotografe o envelope, com uma ou várias fotografias. Ficam guardadas com este dia e são lidas na verificação automática dos fechos.</p>
+    ${E&&E.erro?`<div class="msg warn">${esc(E.erro)}</div>`:""}${E===null?'<p style="margin:0 0 8px;color:var(--mut)">A carregar…</p>':""}
+    ${L.map((x,i)=>{ const F=FOTOS[x.ref]; return `<div class="dfo"><button type="button" class="btn sec small" data-ev="${esc(x.ref)}">${F&&F.src?"Esconder":"Ver"}: fotografia ${i+1}</button><small>${esc(x.em||"")}${x.por?" · "+esc(x.por):""}</small>${x.lido?`<p style="margin:6px 0 0;font-size:13px">${esc(x.lido)}</p>`:"<small>Ainda por ler.</small>"}${F&&F.erro?`<div class="msg warn">${esc(F.erro)}</div>`:F&&F.src?`<img alt="Envelope de ${esc(r.c)}" src="${F.src}">`:F?"<small>A carregar…</small>":""}</div>`; }).join("")}
+    <label class="btn sec small" style="display:inline-flex;margin-top:4px;cursor:pointer">${ENVUP?"A guardar…":L.length?"Juntar outra fotografia":"Fotografar o envelope"}<input type="file" id="evF" accept="image/*" capture="environment" multiple hidden${ENVUP?" disabled":""}></label>
+  </div>`;
+}
+function envReduz(file){ return new Promise((ok,ko)=>{ const fr=new FileReader(); fr.onerror=()=>ko(new Error("Não foi possível ler a fotografia."));
+  fr.onload=()=>{ const im=new Image(); im.onerror=()=>ko(new Error("Não foi possível ler a fotografia."));
+    im.onload=()=>{ const s=Math.min(1,1800/Math.max(im.width,im.height)), c=document.createElement("canvas"); c.width=Math.round(im.width*s); c.height=Math.round(im.height*s); c.getContext("2d").drawImage(im,0,0,c.width,c.height); ok(c.toDataURL("image/jpeg",.82).split(",")[1]); };
+    im.src=fr.result; }; fr.readAsDataURL(file); }); }
+function envLigar(r){
+  const volta=()=>{ if(aberto===key(r)){ const y=$("panel").scrollTop; painel(); $("panel").scrollTop=y; } };
+  if(ENV[r.d]===undefined){ ENV[r.d]=null; api2("env_lista",{data:r.d}).then(l=>{ ENV[r.d]={l}; },e=>{ ENV[r.d]={erro:e.message}; }).then(volta); }
+  $("panel").querySelectorAll("[data-ev]").forEach(el=>el.onclick=()=>{ const ref=el.dataset.ev; if(FOTOS[ref]&&FOTOS[ref].src){ delete FOTOS[ref]; return volta(); } FOTOS[ref]={}; volta();
+    api2("foto",{ref}).then(o=>{ FOTOS[ref]={src:"data:image/jpeg;base64,"+o.b64}; },e=>{ FOTOS[ref]={erro:e.message}; }).then(volta); });
+  const f=$("evF"); if(f) f.onchange=async()=>{ const fs=[...f.files].slice(0,6); if(!fs.length||ENVUP) return; ENVUP=true; volta();
+    try{ for(const x of fs){ const b64=await envReduz(x); ENV[r.d]={l:await api2("env_guardar",{data:r.d,clinica:r.c,b64})}; } toast(fs.length===1?"Fotografia do envelope guardada.":fs.length+" fotografias do envelope guardadas."); }
+    catch(e){ toast(e.message); }
+    ENVUP=false; volta(); };
 }
 function docsLigar(r){
   const carrega=()=>{ const d=r.d; if(DOCS[d]===null||(DOCS[d]&&!DOCS[d].erro)) return; DOCS[d]=null; api2("docs",{data:d}).then(x=>{ DOCS[d]=x; },e=>{ DOCS[d]={erro:e.message}; }).then(()=>{ if(aberto===key(r)){ const y=$("panel").scrollTop; painel(); $("panel").scrollTop=y; } }); };

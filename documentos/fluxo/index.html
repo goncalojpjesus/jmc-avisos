@@ -731,7 +731,7 @@ function docsLinhas(X,D){
     else if(anul(e)&&z.an!==true){ o.st="warn"; o.nota="Anulado no iMED depois do fecho."; }
     else if(!igual(e.v,z.v)){ o.st="warn"; o.nota=`O valor mudou depois do fecho: era ${eur(Math.abs(Number(z.v)||0))}, agora é ${eur(Math.abs(Number(e.v)))}.`; }
     else if(dnrm(e.m)!==dnrm(z.m)){ o.st="warn"; o.nota=`O método mudou depois do fecho: era ${dMet(z.m)||"sem método"}, agora é ${dMet(e.m)||"sem método"}.`; }
-    else if(anul(e)){ o.st="info"; o.nota="Anulado. Não conta."; }
+    else if(anul(e)){ o.st="info"; o.nota="Anulada depois. Conta na faturação deste dia; a nota de crédito desconta no dia em que foi passada."; }
     else if(z.cat==="dd"||/debito direto/.test(dnrm(e.m))){ o.st="info"; o.nota="Débito direto: não passa pelo balcão."; }
     else if(z.cat==="cd"){ o.st="info"; o.nota="Cheque-dentista ou entidade: não passa pelo balcão."; }
     else if(/^fatura$/i.test(e.t)){ o.st="info"; o.nota="Fatura a crédito: não entra no recebido deste dia"+pagoDepois(e)+"."; }
@@ -739,8 +739,8 @@ function docsLinhas(X,D){
     L.push(o); });
   D.exp.forEach(e=>{ if(visto.has(e.k)) return; const fo=noutro.get(e.k); if(fo||e.s!==X) return;
     const o={k:e.k,num:e.n,tipo:dTipo(e.t),nome:e.nome,v:Number(e.v),met:dMet(e.m),fe:false,ex:true,st:"warn",nota:"",e,z:null,f:null};
-    if(!daqui.length||semLista){ o.st=anul(e)?"info":"sem"; o.nota=anul(e)?"Anulado. Não conta.":/debito direto/.test(dnrm(e.m))?"Débito direto: não passa pelo balcão.":/^fatura$/i.test(e.t)?"Fatura a crédito"+pagoDepois(e)+".":""; }
-    else if(anul(e)){ o.st="info"; o.nota="Anulado no iMED e fora do fecho. Não conta."; }
+    if(!daqui.length||semLista){ o.st=anul(e)?"info":"sem"; o.nota=anul(e)?"Anulada depois. Conta na faturação deste dia; a nota de crédito desconta no dia em que foi passada.":/debito direto/.test(dnrm(e.m))?"Débito direto: não passa pelo balcão.":/^fatura$/i.test(e.t)?"Fatura a crédito"+pagoDepois(e)+".":""; }
+    else if(anul(e)){ o.st="info"; o.nota="Anulada no iMED e fora do fecho. Conta na faturação deste dia; a nota de crédito desconta no dia em que foi passada."; }
     else if(/debito direto/.test(dnrm(e.m))){ o.st="info"; o.nota="Débito direto, fora do fecho: não passa pelo balcão."; }
     else if(/^fatura$/i.test(e.t)){ const d=devs.find(x=>dnrm(x.nome)===dnrm(e.nome));
       o.st=d?"info":"warn"; o.nota=(d?`Fatura a crédito. No fecho ficou registada como devedora (${eur(Number(d.v)||0)}${d.prevista?", previsto para "+d.prevista.slice(8,10)+"/"+d.prevista.slice(5,7):""})`:"Fatura a crédito que não está no fecho nem tem devedor registado")+pagoDepois(e)+"."; }
@@ -751,7 +751,7 @@ function docsLinhas(X,D){
     L.push(o); });
   const ord={warn:0,sem:1,ok:2,info:3};
   L.sort((a,b)=>ord[a.st]-ord[b.st]||(a.num<b.num?-1:a.num>b.num?1:0));
-  const conta=e=>!anul(e)&&!/^recibo$/i.test(e.t), fatDe=c=>r2(D.exp.filter(e=>conta(e)&&((noutro.get(e.k)||{}).c||(visto.has(e.k)?X:e.s))===c).reduce((a,e)=>a+Number(e.v),0));
+  const conta=e=>!/^recibo$/i.test(e.t), fatDe=c=>r2(D.exp.filter(e=>conta(e)&&((noutro.get(e.k)||{}).c||(visto.has(e.k)?X:e.s))===c).reduce((a,e)=>a+Number(e.v),0));
   const outra=X==="Aveiro"?"Faíscas":"Aveiro";
   return {L,cobre,semLista,temFecho:daqui.length>0&&!semLista,ok:L.filter(o=>o.st==="ok").length,ver:L.filter(o=>o.st==="warn").length,info:L.filter(o=>o.st==="info").length,sem:L.filter(o=>o.st==="sem").length,
     fatX:fatDe(X),fatO:fatDe(outra),outra,
@@ -799,7 +799,7 @@ function docsSec(r){
     :R.ver?`<div class="msg warn"><b>${R.ver} ${R.ver===1?"linha não bate":"linhas não batem"} nas duas verificações.</b> ${R.ok} ${R.ok===1?"bate":"batem"} certo${R.info?`; ${R.info} ${R.info===1?"é só":"são só"} para saber`:""}.</div>`
     :`<div class="msg ok"><b>Tudo bate certo nas duas verificações.</b> ${R.ok} ${R.ok===1?"documento está":"documentos estão"} no fecho e na exportação, com o mesmo valor e o mesmo método${R.info?`; ${R.info} ${R.info===1?"é só":"são só"} para saber`:""}.</div>`;
   return `<div class="sec">${cab}${docsRas(r,D)}${resumo}
-    ${R.cobre?`<p style="margin:8px 0;font-size:13px;color:var(--mut)">Faturado neste dia, na exportação: ${esc(r.c)} ${eur(R.fatX)} + ${esc(R.outra)} ${eur(R.fatO)} = <b>${eur(r2(R.fatX+R.fatO))}</b>.</p>`:""}
+    ${R.cobre?`<p style="margin:8px 0;font-size:13px;color:var(--mut)">Faturado neste dia, na exportação (faturas e faturas-recibo, menos notas de crédito; os recibos não contam): ${esc(r.c)} ${eur(R.fatX)} + ${esc(R.outra)} ${eur(R.fatO)} = <b>${eur(r2(R.fatX+R.fatO))}</b>.</p>`:""}
     <div class="dls">${R.L.map(linha).join("")||'<p style="color:var(--mut);margin:0">Sem documentos.</p>'}</div>
     ${R.extras.length?`<p class="dh">Sem documento do iMED neste dia (registado no fecho)</p>${R.extras.map(x=>`<div class="kv"><span>${esc(x.nome||"—")}<br>${esc(x.t)}${x.nota?" · "+esc(x.nota):""}</span><span>${eur(x.v)}</span></div>`).join("")}`:""}
     ${R.fotos.length?`<p class="dh">Fotografias guardadas com o fecho</p>${R.fotos.map((x,i)=>{ const F=FOTOS[x.ref];
@@ -879,6 +879,7 @@ function meses(){
   $("hSub").textContent=`Administração · Aveiro e Faíscas · ${nomeMes()} de ${ano}`;
   $("hRes").textContent="Resumo de "+nomeMes(); $("hTab").textContent="Fechos de caixa de "+nomeMes();
   const ok=temDados(); $("mesC").hidden=!ok; $("vazio").hidden=ok;
+  requestAnimationFrame(()=>{ const c=$("meses"), b=c.querySelector('[aria-pressed="true"]'); if(b&&c.clientWidth) c.scrollLeft+=b.getBoundingClientRect().left-c.getBoundingClientRect().left-(c.clientWidth-b.offsetWidth)/2; });   // o mês escolhido fica sempre à vista
   if(!ok) $("vazio").innerHTML=`<h2>Sem fechos em ${nomeMes()}</h2><p class="h2s" style="margin:0">${MES_INI>HOJE?"Este mês ainda não chegou.":"Os fechos nesta app começaram a "+dia(INICIO).curto+"/"+INICIO.slice(0,4)+"."}</p>`;
 }
 $("anos").addEventListener("click",e=>{ const b=e.target.closest("button[data-a]"); if(!b) return; ano=+b.dataset.a; defMes(ano+mes.slice(4)); expand.clear(); tudo(); carregar(ano).catch(x=>toast(x.message)); });

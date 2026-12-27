@@ -31,7 +31,7 @@
 .rhlink{color:inherit;text-decoration:none;display:block;cursor:pointer}.rhlink:active{opacity:.6}
 </style>
 <script src="vendor/supabase.umd.js"></script>
-<script src="config.js?v=2026.10.10-1" onerror="void 0"></script>
+<script src="config.js?v=2026.12.27-5" onerror="void 0"></script>
 <script src="js/data.js?v=2026.12.26-1"></script>
 <style id="wa">
 /* ---------- chat ao estilo WhatsApp ---------- */
@@ -1608,7 +1608,7 @@ const UNI=()=>{const A=(window.JMC_CONFIG||{}).apps||{};const im=k=>`<img src="$
     {h:'Equipa e documentos'},{k:'ponto',t:'Área RH',s:'Recursos humanos · ponto, férias e recibos',u:A.ponto||''},
     {k:'doc',t:'Documentos',s:'Consentimentos e documentos',u:A.documentos||''},
     {k:'doc1',t:'Documentos 1',s:'Novos documentos · em migração',u:A.documentos1||'https://goncalojpjesus.github.io/jmc-avisos/documentos/'},
-    {h:'Gestão'},{k:'fluxo',t:'Fluxo de caixa',s:'Confirmar fechos, depósitos e avisos',u:A.fluxo||'https://goncalojpjesus.github.io/jmc-avisos/documentos/fluxo/',own:1},{k:'gest',t:'Gestão de topo',s:'Objetivos, faturação e débitos',u:A.gestao||'https://goncalojpjesus.github.io/jmc-avisos/documentos/caixa/?gestao=1',own:1}]
+    {h:'Gestão'},{k:'fluxo',t:'Fluxo de caixa',s:'Confirmar fechos, depósitos e avisos',u:A.fluxo||'https://goncalojpjesus.github.io/jmc-avisos/documentos/fluxo/',own:1},{k:'gest',t:'Gestão de topo',s:'Objetivos, faturação e débitos',u:(A.gestao&&!/script\.google\.com/.test(A.gestao)?A.gestao:'https://goncalojpjesus.github.io/jmc-avisos/documentos/caixa/?gestao=1'),own:1}]
    .filter(x=>x.h||!x.ddv||OWN.includes(ME)||ME==='Faíscas')
    .filter(x=>x.h||!x.only||x.only===ME)
    .filter(x=>x.h||(PERFIL[ME]?PERFIL[ME].apps.includes(x.k):OWN.includes(ME)||(!x.own&&(x.k!=='ponto'||uniPonto()))))
@@ -1835,7 +1835,7 @@ addEventListener('resize',fitPanels);
 dragY('#bar','top',()=>$('topR'));dragY('#chatBtn, .chead','chat',()=>$('chatW'));
 applyPos();setInterval(applyPos,60000);
 // atualização automática: se houver versão nova publicada, recarrega (sem perder nada: os dados estão no servidor)
-const BUILD='2026.12.27-4';
+const BUILD='2026.12.27-5';
 const chkUpd=()=>{if(location.protocol!=='https:')return;fetch('version.txt?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():null).then(v=>{v=v&&v.trim();
   if(v&&v!==BUILD&&$('sheet').hidden&&$('pin').hidden&&!document.querySelector('input:focus, textarea:focus')){
     let tried='';try{tried=sessionStorage.getItem('jmc_upd')||'';}catch(e){}if(tried===v)return;try{sessionStorage.setItem('jmc_upd',v);}catch(e){}

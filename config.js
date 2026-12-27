@@ -11,7 +11,7 @@ window.JMC_CONFIG = window.JMC_CONFIG || {
     caixa:'https://script.google.com/macros/s/AKfycbzhQD8Nej5px3qXbVHAP2aIGmggizq8uE5l0SColrxhXNml5du1-T-MQhIrgmCKd1c/exec',
     ponto:'https://goncalojpjesus.github.io/jmc-avisos/ponto/',
     documentos: 'https://script.google.com/macros/s/AKfycbyxCRjnQfkhpXnSbyR-03XprUi5NH61TBr0GfMxlhI3K9wvzpntALlaJjXmdLsz8jBcDg/exec?doc=menu',
-    gestao:'https://script.google.com/macros/s/AKfycbzhQD8Nej5px3qXbVHAP2aIGmggizq8uE5l0SColrxhXNml5du1-T-MQhIrgmCKd1c/exec?gestao=1'
+    gestao:'https://goncalojpjesus.github.io/jmc-avisos/documentos/caixa/?gestao=1'
   },
   // notificações push (chave pública VAPID; a privada está só no servidor)
   vapid: 'BK-hHGZQ2CwJFDf91ZFDdTWomATirAYK5M2azjFAQnIH1KL5gzUSKq5b2_9oTmZuYpTJP3f6JoEY-_DQxXagNyo'

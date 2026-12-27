@@ -290,6 +290,7 @@ body.desktop .uni .uf{margin-top:6px;padding-top:6px}.uni .uh .emb{width:46px;he
 .uni .ut{flex:1;min-width:0}.uni .ut small{display:block;font-size:11.5px;color:var(--muted);font-weight:400;margin-top:1px}
 .uni .uc{font-size:11px;font-weight:600;color:#fff;background:var(--bad);border-radius:999px;padding:1px 7px}
 .uni .uf{margin-top:auto;border-top:1px solid var(--line);padding-top:10px}
+.uni .up{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}.uni #uniL,.uni .uh,.uni .uf{flex:none}
 .unib{flex:none;width:40px;height:40px;border:0;background:none;display:grid;place-items:center;border-radius:12px;cursor:pointer;color:var(--fg);padding:0}.unib[hidden]{display:none}.unib:active{background:var(--surface2)}.unib svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 body.uniok .head .brand{cursor:pointer;position:relative}body.uniok .chead .emb{cursor:pointer}body.uniok #bar .emb{cursor:pointer;transition:transform .2s}body.uniok #bar .emb:hover{transform:scale(1.08)}body.uniok #bar .emb:active{transform:scale(.92)}body.uniok .head .brand:active .emb{transform:scale(.92)}body.uniok .head .brand .emb{transition:transform .2s}
 @keyframes plin{from{transform:scale(.6) rotate(-20deg);opacity:0}}
@@ -1834,7 +1835,7 @@ addEventListener('resize',fitPanels);
 dragY('#bar','top',()=>$('topR'));dragY('#chatBtn, .chead','chat',()=>$('chatW'));
 applyPos();setInterval(applyPos,60000);
 // atualização automática: se houver versão nova publicada, recarrega (sem perder nada: os dados estão no servidor)
-const BUILD='2026.12.27-3';
+const BUILD='2026.12.27-4';
 const chkUpd=()=>{if(location.protocol!=='https:')return;fetch('version.txt?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():null).then(v=>{v=v&&v.trim();
   if(v&&v!==BUILD&&$('sheet').hidden&&$('pin').hidden&&!document.querySelector('input:focus, textarea:focus')){
     let tried='';try{tried=sessionStorage.getItem('jmc_upd')||'';}catch(e){}if(tried===v)return;try{sessionStorage.setItem('jmc_upd',v);}catch(e){}

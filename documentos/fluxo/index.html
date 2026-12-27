@@ -236,6 +236,8 @@ blockquote{margin:0;padding:8px 12px;border-left:3px solid var(--line);color:var
 @media (max-width:820px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles .tile:first-child{grid-column:1/-1}.two{grid-template-columns:minmax(0,1fr)}h1{font-size:24px}}
 @media (prefers-reduced-motion:no-preference){.panel{animation:in .2s ease-out}@keyframes in{from{transform:translateX(24px);opacity:.6}}}
 
+.envt{margin:14px 0 2px;font-size:13px;font-weight:600}h3+.envt{margin-top:0}
+.sda{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 /* ---------- telemóvel: a mesma página com navegação de app (barra em baixo, cabeçalho fixo, fechos em cartões) ---------- */
 .tabs a .ti,.tabs a .ts{display:none}
 @media (max-width:640px){
@@ -256,6 +258,7 @@ blockquote{margin:0;padding:8px 12px;border-left:3px solid var(--line);color:var
   .confdep .cd-l{font-size:10.5px}.confdep .cd-v{font-size:19px;text-align:right}.confdep .cd-s{grid-column:1/-1;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .bar .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
   .panel{padding:calc(14px + env(safe-area-inset-top,0px)) 14px calc(20px + env(safe-area-inset-bottom,0px))}
+  .kv>span:last-child{flex:none;white-space:nowrap;text-align:right}.kv>span:first-child{min-width:0}
   #tab{min-width:0;display:block;font-size:14px}#tab thead{display:none}#tab tbody,#tab tfoot{display:block}
   #tab tr{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 10px;padding:10px 4px 10px 58px;border-bottom:1px solid var(--line);min-height:44px}
   #tab td{border:0;padding:0;white-space:normal;text-align:left}
@@ -374,6 +377,7 @@ blockquote{margin:0;padding:8px 12px;border-left:3px solid var(--line);color:var
           <button type="button" class="btn sec small" id="selF">Todos de Faíscas</button>
           <button type="button" class="btn sec small" id="selN">Limpar</button>
         </div>
+        <div id="depRep"></div>
         <div id="envs"></div>
       </div>
       <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
@@ -479,12 +483,19 @@ const decl=(r,k)=>r2(r[k]+(bcK(r)===k?r.bc:0));                      // o que as
 const chk=r=>S.chk[key(r)]||{};
 const achou=r=>{ const c=chk(r).num; return c&&c.ok===false&&c.v!=null?c.v:null; };              // numerário que a administração encontrou no envelope
 const falta=r=>{ const a=achou(r); return a==null?0:Math.max(0,r2(decl(r,"num")-a)); };           // o que falta no envelope em relação ao fecho
-const retSum=r=>partes(r)?r2(reais(r).reduce((a,p)=>a+retSum(p),0)):Math.min(falta(r),r2((S.ret[key(r)]||[]).reduce((s,x)=>s+x.v,0)));               // parte da falta justificada por retiradas
+const retSum=r=>partes(r)?r2(reais(r).reduce((a,p)=>a+retSum(p),0)):Math.min(falta(r),r2((S.ret[key(r)]||[]).filter(x=>!x.d).reduce((s,x)=>s+x.v,0)));               // parte da falta justificada por retiradas
 const ver=(r,k)=>{ if(partes(r)) return r2(reais(r).reduce((a,p)=>a+ver(p,k),0)); if(k==="num"&&achou(r)!=null) return r2(achou(r)+retSum(r)); const c=chk(r)[k]; return c&&c.ok===false&&c.v!=null?c.v:decl(r,k); };   // o que foi recebido, depois de conferido
 const col=(r,k)=>k==="bc"?r.bc:r2(ver(r,k)-(bcK(r)===k?r.bc:0));
 const total=r=>r2(ver(r,"mb")+ver(r,"num")+ver(r,"tr")+ver(r,"mbw"));
-const rets=r=>S.ret[key(r)]||[];
-const envelope=r=>partes(r)?r2(reais(r).reduce((a,p)=>a+envelope(p),0)):achou(r)!=null?achou(r):decl(r,"num");                                            // o que está no envelope para depositar
+const rets=r=>(S.ret[key(r)]||[]).filter(x=>!x.d);                                  // retiradas feitas antes de contar o envelope: explicam a falta em relação ao fecho
+const aoAbrir=r=>partes(r)?r2(reais(r).reduce((a,p)=>a+aoAbrir(p),0)):achou(r)!=null?achou(r):decl(r,"num");                                            // o que estava no envelope quando foi aberto: é o que se confronta com as assistentes
+const saidas=r=>partes(r)?reais(r).flatMap(saidas):(S.ret[key(r)]||[]).filter(x=>x.d);        // dinheiro tirado pela administração depois de aberto o envelope
+const sJust=x=>x.f!=="sem"||x.r==="fat";                                                     // saída com fatura, ou compensada mais tarde por uma fatura paga pela administração
+const sSoma=(r,f)=>r2(saidas(r).filter(f).reduce((a,x)=>a+x.v,0));
+const repor=r=>sSoma(r,x=>!sJust(x)&&x.r!=="rep");                                           // saiu sem fatura e ainda não voltou: tem de ser reposto
+const devia=r=>Math.max(0,r2(aoAbrir(r)-sSoma(r,sJust)));                                    // o que devia ser depositado
+const envelope=r=>Math.max(0,r2(aoAbrir(r)-sSoma(r,x=>x.r!=="rep")));                        // o que existe realmente no envelope para depositar
+const limpaPre=k=>{ const d=(S.ret[k]||[]).filter(x=>x.d); if(d.length) S.ret[k]=d; else delete S.ret[k]; };
 const depositado=r=>S.deps.some(d=>d.envs.includes(key(r)));
 const difSemExplicacao=r=>partes(r)?r2(reais(r).reduce((a,p)=>a+difSemExplicacao(p),0)):r.pe!=null?r2(r.pe-ach(r).reduce((a,x)=>a+(x[2]||0),0)+total(r)-(decl(r,"mb")+decl(r,"num")+decl(r,"tr")+decl(r,"mbw"))):r2(total(r)-r.fat-(r.bc-r.antes)-ach(r).reduce((a,x)=>a+x[0],0));
 const confirmado=r=>{ const ps=partes(r); return ps?ps.every(p=>S.conf[key(p)]):!!S.conf[key(r)]; };
@@ -598,7 +609,7 @@ function tabela(){
     if(x.t==="im"){ const o=x.out.filter(z=>z[1]), kx=x.c?x.d+"|"+x.c:"", cfx=!!(kx&&S.conf[kx]); return `<tr class="fx${cfx?" cfd":""}"${kx?` data-k="${kx}" tabindex="0"`:""}><td class="l dia">${pri?`${dd.curto}<small>${dd.s}</small>`:""}</td><td class="l"><span class="cl">${x.c||"Aveiro e Faíscas"}</span></td>${["mb","num","tr","mbw"].map(k=>`<td class="${x.met[k]?"":"z"}">${num(x.met[k])}</td>`).join("")}<td class="z">${num(0)}</td><td class="tot">${eur(extraVal(x))}</td><td>${eur(extraVal(x))}</td><td class="z">${num(0)}</td><td class="l">${cfx?'<span class="pill conf">Confirmado</span> ':""}<span class="pill ex" title="Dia sem fecho na app: valores do iMED${kx?". Toque para abrir e confirmar":""}">iMED · ${x.n} ${x.n===1?"documento":"documentos"}</span>${x.est?`<br><small title="Antes de 28/09 a clínica é estimada pela consulta do paciente nesse dia e por quem faturou">clínica estimada</small>`:""}${o.map(z=>`<br><small>${z[0].toLowerCase()}: ${(z[1]<0?"−":"")+eur(Math.abs(z[1]))}</small>`).join("")}</td></tr>`; }
     return `<tr class="fx"><td class="l dia">${pri?`${dd.curto}<small>${dd.s}</small>`:""}</td><td class="l"><span class="cl">${x.t==="dd"?"DD":"Cheque-dentista"}</span></td><td class="z">${num(0)}</td><td class="z">${num(0)}</td><td class="z">${num(0)}</td><td class="z">${num(0)}</td><td class="z">${num(0)}</td><td class="tot">${eur(extraVal(x))}</td><td>${eur(extraVal(x))}</td><td class="z">${num(0)}</td><td class="l"><span class="pill ex">${x.n} ${x.t==="dd"?"débitos diretos":"cheques-dentista"}</span></td></tr>`; };
   const cel=(r,g,tt,ff)=>{ const dif=r2(total(r)-r.fat);
-    return `<td class="${g(r,"mb")?"":"z"}">${num(g(r,"mb"))}</td><td class="${g(r,"num")?"":"z"}">${num(g(r,"num"))}${retSum(r)?' <span class="pill ex" title="Retirado do envelope por si">−'+eur(retSum(r))+'</span>':''}</td><td class="${g(r,"tr")?"":"z"}">${num(g(r,"tr"))}</td><td class="${g(r,"mbw")?"":"z"}">${num(g(r,"mbw"))}</td><td class="${r.bc?"":"z"}">${num(r.bc)}${r.bc&&r.bcMet?` <small class="bcm" title="BC recebido em ${r.bcMet.toLowerCase()}">${r.bcMet==="Numerário"?"num.":r.bcMet==="Multibanco"?"MB":esc(r.bcMet)}</small>`:""}</td>
+    return `<td class="${g(r,"mb")?"":"z"}">${num(g(r,"mb"))}</td><td class="${g(r,"num")?"":"z"}">${num(g(r,"num"))}${retSum(r)?' <span class="pill ex" title="Retirado do envelope por si">−'+eur(retSum(r))+'</span>':''}${repor(r)?' <span class="pill rever" title="Tirado do envelope depois de aberto, sem fatura: por repor">repor '+eur(repor(r))+'</span>':''}</td><td class="${g(r,"tr")?"":"z"}">${num(g(r,"tr"))}</td><td class="${g(r,"mbw")?"":"z"}">${num(g(r,"mbw"))}</td><td class="${r.bc?"":"z"}">${num(r.bc)}${r.bc&&r.bcMet?` <small class="bcm" title="BC recebido em ${r.bcMet.toLowerCase()}">${r.bcMet==="Numerário"?"num.":r.bcMet==="Multibanco"?"MB":esc(r.bcMet)}</small>`:""}</td>
       <td class="tot">${eur(tt(r))}</td><td>${eur(ff(r))}</td><td class="${dif>0?"pos":dif<0?"neg":"z"}">${dif?(dif>0?"+":"−")+eur(Math.abs(dif)):num(0)}</td>`; };
   const linhaF=(r,pri)=>{ const dd=dia(r.d), e=EST[estado(r)], ps=partes(r), ab=ps&&expand.has(key(r)), m=medDe(r), nc=ps?ps.filter(p=>S.conf[key(p)]).length:0;
     let h=`<tr ${ps?`data-x="${key(r)}" aria-expanded="${!!ab}"`:`data-k="${key(r)}"`} tabindex="0" class="${confirmado(r)?"cfd":""}"><td class="l dia">${pri?`${dd.curto}<small>${dd.s}</small>`:""}</td><td class="l"><span class="cl">${r.c}</span>${ps?` <span class="nf">${ab?"▾":"▸"} ${ps.length} fechos</span>`:""}${m?(incMed?` <span class="pill ex" title="Consultas médicas de ${m.q}, incluídas neste fecho">M ${eur(medTot(r))}</span>`:` <span class="nf" title="Só medicina dentária: sem as consultas médicas de ${m.q}">(MD)</span>`):""}</td>
@@ -634,11 +645,11 @@ $("tab").addEventListener("keydown",e=>{ if(e.key==="Enter"){ const tx=e.target.
 
 /* ---------- detalhe do dia ---------- */
 let aberto=null;
-function abrir(k){ aberto=k; sidAberta=false; pdAberto=false; docsAberto=false; docSel=""; painel(); $("ov").hidden=false; }
+function abrir(k){ aberto=k; sidAberta=false; pdAberto=false; sdAberto=false; sdComp=-1; docsAberto=false; docSel=""; painel(); $("ov").hidden=false; }
 function fechar(){ $("ov").hidden=true; aberto=null; }
 $("ov").addEventListener("click",e=>{ if(e.target===$("ov")) fechar(); });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&!$("ov").hidden) fechar(); });
-let sidAberta=false, pdAberto=false;
+let sidAberta=false, pdAberto=false, sdAberto=false, sdComp=-1;
 function painelJust(){
   const [d,c0]=aberto.slice(2).split("|"), dd=dia(d), alvo=(c0?[c0]:(clin?[clin]:CLS)).filter(c=>!fecho(d,c)), outras=CLS.filter(c=>!alvo.includes(c)&&!fecho(d,c));
   const j=just(d,alvo[0]), man=S.just[d+"|"+alvo[0]], padrao=JUST0[d]||(FERIADOS[d]?{t:"fer",n:FERIADOS[d]}:fds(d)?{t:"fds"}:null);
@@ -658,7 +669,7 @@ function painelJust(){
 }
 function painel(){
   if(aberto&&aberto.startsWith("j:")) return painelJust();
-  const r=TODAS.find(x=>key(x)===aberto); if(!r) return; const mP=r.ind?MED[r.d+"|"+r.c]:null, mPt=mP?r2(mP.mb+mP.num):0; const k=aberto, n=N[k], nl=n&&!n.semLeitura?n:null, dd=dia(r.d), e=EST[estado(r)], dif=r2(total(r)-r.fat), sem=difSemExplicacao(r), RT=rets(r);
+  const r=TODAS.find(x=>key(x)===aberto); if(!r) return; const mP=r.ind?MED[r.d+"|"+r.c]:null, mPt=mP?r2(mP.mb+mP.num):0; const k=aberto, n=N[k], nl=n&&!n.semLeitura?n:null, dd=dia(r.d), e=EST[estado(r)], dif=r2(total(r)-r.fat), sem=difSemExplicacao(r), RT=rets(r), SD=saidas(r), rp=repor(r);
   const KS=Object.keys(KM).filter(m=>decl(r,m)||r.im[m]), C=chk(r);
   const corr=KS.filter(m=>r2(ver(r,m)-decl(r,m))!==0);
   const fal=falta(r), rs=retSum(r), porJust=r2(fal-rs), aMais=achou(r)!=null?Math.max(0,r2(achou(r)-decl(r,"num"))):0, just=(C.num&&C.num.j)||"";
@@ -672,9 +683,10 @@ function painel(){
     explica.push(m==="num"&&x<0?`${sg(x)}: numerário em falta no envelope, por justificar`:m==="num"?`${sg(x)}: numerário a mais no envelope${just?": "+just:", por justificar"}`:`${sg(x)}: ${KM[m].toLowerCase()}, encontrou ${eur(ver(r,m))} e as assistentes indicaram ${eur(decl(r,m))}`); });
   if(Math.abs(semCorr)>0.005) explica.push(`${sg(semCorr)}: sem explicação`);
   const pend=Math.abs(semCorr)>0.005||porJust>0||(aMais>0&&!just);
+  const sdTxt=x=>{ const q=t=>new Date(t).toLocaleDateString("pt-PT",{day:"2-digit",month:"2-digit"}), em=x.em?"tirado a "+q(x.em)+" · ":""; return em+(x.f==="dig"?"com fatura, já nas Faturas digitalizadas":x.f==="foto"?"com fatura fotografada":x.r==="fat"?"compensado por fatura: "+esc(x.rn||""):x.r==="rep"?"dinheiro reposto"+(x.rem?" a "+q(x.rem):""):'<b class="neg">sem fatura · por repor</b>'); };
   const fatTxt=x=>x.f==="dig"?"fatura já nas Faturas digitalizadas":x.f==="foto"?"fatura fotografada":"sem fatura";
   const numExtra=achou(r)==null?"":fal>0?`<div class="cfi">
-      <div class="msg ${porJust>0?"warn":"ok"}">${porJust>0?`Faltam ${eur(fal)} no envelope${rs?`; ${eur(rs)} já justificados, ${eur(porJust)} por justificar`:""}.`:`Faltavam ${eur(fal)} no envelope e estão justificados. Para depósito ficam ${eur(achou(r))}.`}</div>
+      <div class="msg ${porJust>0?"warn":"ok"}">${porJust>0?`Faltam ${eur(fal)} no envelope${rs?`; ${eur(rs)} já justificados, ${eur(porJust)} por justificar`:""}.`:`Faltavam ${eur(fal)} no envelope e estão justificados. Para depósito ficam ${eur(envelope(r))}.`}</div>
       ${RT.map((x,i)=>`<div class="kv"><span>Retirada: ${esc(x.m)}<br>${fatTxt(x)}</span><span>−${eur(x.v)} <button type="button" class="btn sec small" data-rr="${i}" aria-label="Anular retirada">Anular</button></span></div>`).join("")}
       ${porJust>0?`<p style="margin:10px 0 6px;color:var(--mut);font-size:13.5px">Tirou dinheiro deste envelope, por exemplo para pagar uma encomenda à cobrança? Registe aqui.</p>
       <div class="row"><label class="fld" for="rV">Valor (€)<input id="rV" type="text" inputmode="decimal" value="${fmtIn(porJust)}"></label><label class="fld" for="rM" style="flex:2 1 180px">Motivo<input id="rM" type="text" placeholder="Ex.: encomenda à cobrança"></label></div>
@@ -705,24 +717,34 @@ function painel(){
    ${n&&n.notas.length?`<div class="sec"><h3>Notas das assistentes</h3>${n.notas.map(s=>`<blockquote>${esc(s)}</blockquote>`).join("")}</div>`:""}
    ${n&&n.dev?`<div class="sec"><h3>Ficaram a dever</h3>${n.dev.map(([nm,v,p,nt])=>`<div class="kv"><span>${esc(nm)} · ${esc(nt)}<br>previsto para ${dia(p).curto}</span><span>${eur(v)}</span></div>`).join("")}</div>`:""}
 
-   ${!r.ind&&(decl(r,"num")||achou(r)!=null)?`<div class="sec"><h3>Numerário do envelope</h3>
-     <div class="kv"><span>Indicado no fecho</span><span>${eur(decl(r,"num"))}</span></div>
-     ${achou(r)!=null?`<div class="kv"><span>Encontrado por si</span><span>${eur(achou(r))}</span></div>`:""}
+   ${!r.ind&&(decl(r,"num")||achou(r)!=null||SD.length)?`<div class="sec"><h3>Numerário do envelope</h3>
+     <p class="envt">Ao abrir o envelope</p>
+     <div class="kv"><span>${r.imd?"Numerário faturado no iMED":"Indicado no fecho"}</span><span>${eur(decl(r,"num"))}</span></div>
+     ${achou(r)!=null?`<div class="kv"><span>Encontrado ao abrir</span><span>${eur(achou(r))}</span></div>`:""}
      ${rs?`<div class="kv"><span>Retirado por si${!partes(r)&&RT.length?": "+esc(RT.map(x=>x.m).join("; ")):""}</span><span>−${eur(rs)}</span></div>`:""}
-     ${porJust>0&&!S.conf[k]?`<div class="kv"><span>Por justificar ou repor no envelope</span><span class="neg">${eur(porJust)}</span></div>`:""}
+     ${porJust>0&&!S.conf[k]?`<div class="kv"><span>Em falta ao abrir, por justificar</span><span class="neg">${eur(porJust)}</span></div>
+     <div class="msg warn" style="margin:8px 0">Devia ter entrado ${eur(decl(r,"num"))}, mas no envelope estavam ${eur(achou(r))}. ${eur(porJust)} não ${porJust===1?"tem":"têm"} justificação: ou escreve o motivo, ou esse valor tem de voltar ao envelope.</div>`:""}
+     ${SD.length?`<p class="envt">Saídas depois de aberto</p>${SD.map((x,i)=>`<div class="kv"><span>${esc(x.m)}<br><small>${sdTxt(x)}</small>${partes(r)?"":`<span class="sda">${!sJust(x)&&x.r!=="rep"?`<button type="button" class="btn sec small" data-sf="${i}">Tenho fatura</button><button type="button" class="btn sec small" data-sp="${i}">Já repus</button>`:x.r?`<button type="button" class="btn sec small" data-su="${i}">Voltar a «por repor»</button>`:""}<button type="button" class="btn sec small" data-sx="${i}">Anular</button></span>`}</span><span>−${eur(x.v)}</span></div>${!partes(r)&&sdComp===i?`<div class="row" style="margin:6px 0 10px"><label class="fld" for="sfN" style="flex:2 1 200px">Que fatura compensa este valor?<input id="sfN" type="text" maxlength="160" placeholder="Ex.: fatura da X, paga da minha conta pessoal"></label><button type="button" class="btn small" id="sfOk" style="align-self:flex-end">Guardar</button><button type="button" class="btn sec small" id="sfX" style="align-self:flex-end">Cancelar</button></div>`:""}`).join("")}
+     <p class="envt">Totais</p>
+     <div class="kv"><span>Devia ser depositado</span><span>${eur(devia(r))}</span></div>
+     <div class="kv"><span>Existe no envelope</span><span>${eur(envelope(r))}</span></div>
+     ${rp?`<div class="kv"><span>Por repor</span><span class="neg">${eur(rp)}</span></div>`:""}`:""}
      <div class="kv b"><span>Para depósito</span><span>${eur(envelope(r))}</span></div>
-     ${porJust>0&&!S.conf[k]?`<div class="msg warn" style="margin-top:8px">Devia ter entrado ${eur(decl(r,"num"))}, mas vão ser depositados ${eur(envelope(r))}. ${eur(porJust)} não ${porJust===1?"tem":"têm"} justificação: ou escreve o motivo, ou esse valor tem de voltar ao envelope.</div>`:""}
-     ${depositado(r)?`<div class="msg ok" style="margin-top:8px">Este envelope já entrou num depósito.</div>`:partes(r)?"":pdAberto?`<div class="row" style="margin-top:10px"><label class="fld" for="pdV">Vai ser depositado (€)<input id="pdV" type="text" inputmode="decimal" value="${fmtIn(envelope(r))}"></label><label class="fld" for="pdJ" style="flex:2 1 200px">Justificação<input id="pdJ" type="text" value="${esc(RT.length===1?RT[0].m:just)}" placeholder="Ex.: retirei 110 € para um pagamento"></label></div>
-       <div class="row" style="margin-top:8px"><button type="button" class="btn small" id="pdOk">Guardar</button><button type="button" class="btn sec small" id="pdX">Cancelar</button></div>`:`<button type="button" class="btn sec small" id="pdAlt" style="margin-top:10px">Alterar o valor para depósito</button>`}
+     ${rp?`<div class="msg warn" style="margin-top:8px">${rp===1?"Falta":"Faltam"} repor ${eur(rp)} neste envelope: ou o dinheiro volta ao envelope, ou indica a fatura que pagou do seu bolso e que compensa esse valor.</div>`:""}
+     ${depositado(r)?`<div class="msg ok" style="margin-top:8px">Este envelope já entrou num depósito.</div>`:partes(r)?"":pdAberto?`<div class="row" style="margin-top:10px"><label class="fld" for="pdV">Encontrado ao abrir (€)<input id="pdV" type="text" inputmode="decimal" value="${fmtIn(aoAbrir(r))}"></label><label class="fld" for="pdJ" style="flex:2 1 200px">Justificação<input id="pdJ" type="text" value="${esc(RT.length===1?RT[0].m:just)}" placeholder="Ex.: faltava uma nota de 20 €"></label></div>
+       <div class="row" style="margin-top:8px"><button type="button" class="btn small" id="pdOk">Guardar</button><button type="button" class="btn sec small" id="pdX">Cancelar</button></div>`:sdAberto?`<p style="margin:12px 0 6px;color:var(--mut);font-size:13.5px">Registe o dinheiro que tirou depois de abrir o envelope. Com fatura, deixa de ser para depositar. Sem fatura, fica por repor.</p>
+       <div class="row"><label class="fld" for="sdV">Valor (€)<input id="sdV" type="text" inputmode="decimal"></label><label class="fld" for="sdM" style="flex:2 1 180px">Para quê<input id="sdM" type="text" maxlength="160" placeholder="Ex.: pagamento a um fornecedor"></label></div>
+       <div class="row" style="margin-top:8px"><label class="fld" for="sdF" style="flex:1 1 220px">Fatura<select id="sdF"><option value="sem">Sem fatura: fica por repor</option><option value="dig">Tem fatura, já nas Faturas digitalizadas</option><option value="foto">Tem fatura, vou fotografar</option></select></label></div>
+       <div class="row" style="margin-top:8px"><button type="button" class="btn small" id="sdOk">Registar saída</button><button type="button" class="btn sec small" id="sdX">Cancelar</button></div>`:`<div class="row" style="margin-top:10px"><button type="button" class="btn sec small" id="sdAlt">Tirei dinheiro deste envelope</button><button type="button" class="btn sec small" id="pdAlt">Alterar o valor encontrado ao abrir</button></div>`}
    </div>`:""}
    <button type="button" class="btn" id="pConf">${S.conf[k]?"Anular confirmação":r.parte?"Confirmar este fecho":"Confirmar este dia"}</button>`;
   $("pX").onclick=fechar; if(!r.ind){ docsLigar(r); envLigar(r); }
   $("panel").querySelectorAll("[data-ck]").forEach(b=>b.onclick=()=>{ const m=b.dataset.ck, ok=b.dataset.v==="1", c=(S.chk[k]=S.chk[k]||{});
     if(c[m]&&c[m].ok===ok) delete c[m]; else c[m]=ok?{ok:true}:{ok:false,v:null};
-    if(m==="num") delete S.ret[k];
+    if(m==="num") limpaPre(k);
     save(); tudo(); painel(); const inp=$("cv-"+m); if(inp&&!ok) inp.focus(); });
   $("panel").querySelectorAll("[data-cv]").forEach(inp=>inp.onchange=()=>{ const t=inp.value.trim(), m=inp.dataset.cv; S.chk[k][m].v=t===""?null:r2(parse(t));
-    if(m==="num"){ delete S.chk[k].num.j; const tot=r2((S.ret[k]||[]).reduce((a,x)=>a+x.v,0)); if(tot>falta(r)) delete S.ret[k]; }
+    if(m==="num"){ delete S.chk[k].num.j; const tot=r2(rets(r).reduce((a,x)=>a+x.v,0)); if(tot>falta(r)) limpaPre(k); }
     save(); tudo(); painel(); });
   $("pSidB").onclick=()=>{ sidAberta=!sidAberta; painel(); };
   const rj=$("rJ"); if(rj) rj.onchange=()=>{ S.chk[k].num.j=rj.value.trim(); save(); tudo(); painel(); };
@@ -730,18 +752,31 @@ function painel(){
   const pc=$("pCla"); if(pc) pc.onclick=()=>{ S.ped[k]=Date.now(); save(); painel(); toast("Pedido registado. O Claude faz a leitura na próxima passagem."); };
   const px=$("pPedX"); if(px) px.onclick=()=>{ delete S.ped[k]; save(); painel(); };
 
-  const pdA=$("pdAlt"); if(pdA) pdA.onclick=()=>{ pdAberto=true; painel(); const i=$("pdV"); if(i){ i.focus(); i.select(); } };
+  const pdA=$("pdAlt"); if(pdA) pdA.onclick=()=>{ pdAberto=true; sdAberto=false; painel(); const i=$("pdV"); if(i){ i.focus(); i.select(); } };
   const pdC=$("pdX"); if(pdC) pdC.onclick=()=>{ pdAberto=false; painel(); };
   const pdG=$("pdOk"); if(pdG) pdG.onclick=()=>{ const t=$("pdV").value.trim(), y=r2(parse(t)), x=decl(r,"num"), j=$("pdJ").value.trim();
-    if(t===""||!(y>=0)) return toast("Escreva o valor que vai ser depositado.");
+    if(t===""||!(y>=0)) return toast("Escreva o valor que encontrou ao abrir.");
     const c=(S.chk[k]=S.chk[k]||{}), igual=Math.abs(y-x)<0.005;
-    if(igual){ c.num={ok:true}; delete S.ret[k]; }
-    else if(y<x){ c.num={ok:false,v:y}; if(j.length>=3) S.ret[k]=[{v:r2(x-y),m:j,f:"sem",em:Date.now()}]; else delete S.ret[k]; }
-    else { c.num={ok:false,v:y}; if(j) c.num.j=j; delete S.ret[k]; }
+    if(igual){ c.num={ok:true}; limpaPre(k); }
+    else if(y<x){ c.num={ok:false,v:y}; limpaPre(k); if(j.length>=3) (S.ret[k]=S.ret[k]||[]).unshift({v:r2(x-y),m:j,f:"sem",em:Date.now()}); }
+    else { c.num={ok:false,v:y}; if(j) c.num.j=j; limpaPre(k); }
     pdAberto=false; save(); tudo(); painel();
-    toast(igual?"Para depósito fica o valor do fecho.":y<x&&j.length<3?"Guardado. Ficam "+eur(r2(x-y))+" por justificar ou repor.":"Guardado: vão ser depositados "+eur(y)+"."); };
+    toast(igual?"Ao abrir estava o valor do fecho.":y<x&&j.length<3?"Guardado. Ficam "+eur(r2(x-y))+" por justificar.":"Guardado: ao abrir estavam "+eur(y)+"."); };
   $("pConf").onclick=()=>{ if(S.conf[k]) delete S.conf[k]; else S.conf[k]=Date.now(); save(); tudo(); painel(); toast(S.conf[k]?(r.parte?"Fecho confirmado.":"Dia confirmado."):"Confirmação anulada."); };
-  $("panel").querySelectorAll("[data-rr]").forEach(b=>b.onclick=()=>{ S.ret[k].splice(+b.dataset.rr,1); save(); tudo(); painel(); });
+  $("panel").querySelectorAll("[data-rr]").forEach(b=>b.onclick=()=>{ const x=RT[+b.dataset.rr]; S.ret[k]=(S.ret[k]||[]).filter(y=>y!==x); if(!S.ret[k].length) delete S.ret[k]; save(); tudo(); painel(); });
+  /* saídas depois de aberto o envelope */
+  const sdA=$("sdAlt"); if(sdA) sdA.onclick=()=>{ sdAberto=true; pdAberto=false; painel(); const i=$("sdV"); if(i) i.focus(); };
+  const sdC=$("sdX"); if(sdC) sdC.onclick=()=>{ sdAberto=false; painel(); };
+  const sdG=$("sdOk"); if(sdG) sdG.onclick=()=>{ const v=r2(parse($("sdV").value)), m=$("sdM").value.trim();
+    if(!(v>0)) return toast("Escreva o valor que tirou."); if(m.length<3) return toast("Escreva para que foi o dinheiro."); if(v>envelope(r)+0.005) return toast("No envelope só existem "+eur(envelope(r))+".");
+    const f=$("sdF").value; (S.ret[k]=S.ret[k]||[]).push({v,m,f,em:Date.now(),d:1}); sdAberto=false; save(); tudo(); painel(); toast(f==="sem"?"Saída registada: ficam "+eur(v)+" por repor.":"Saída registada, com fatura."); };
+  const sdMuda=(i,fn,msg)=>{ const x=SD[i]; if(!x) return; fn(x); sdComp=-1; save(); tudo(); painel(); if(msg) toast(msg(x)); };
+  $("panel").querySelectorAll("[data-sf]").forEach(b=>b.onclick=()=>{ sdComp=+b.dataset.sf; painel(); const i=$("sfN"); if(i) i.focus(); });
+  $("panel").querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>sdMuda(+b.dataset.sp,x=>{ x.r="rep"; x.rem=Date.now(); delete x.rn; },x=>"Reposição registada: "+eur(x.v)+" de volta ao envelope."));
+  $("panel").querySelectorAll("[data-su]").forEach(b=>b.onclick=()=>sdMuda(+b.dataset.su,x=>{ delete x.r; delete x.rn; delete x.rem; },x=>eur(x.v)+" voltam a estar por repor."));
+  $("panel").querySelectorAll("[data-sx]").forEach(b=>b.onclick=()=>sdMuda(+b.dataset.sx,x=>{ S.ret[k]=(S.ret[k]||[]).filter(y=>y!==x); if(!S.ret[k].length) delete S.ret[k]; },()=>"Saída anulada."));
+  const sfG=$("sfOk"); if(sfG) sfG.onclick=()=>{ const n=$("sfN").value.trim(); if(n.length<3) return toast("Escreva que fatura compensa este valor."); sdMuda(sdComp,x=>{ x.r="fat"; x.rn=n; x.rem=Date.now(); },x=>"Compensado por fatura: já não é preciso repor "+eur(x.v)+"."); };
+  const sfC=$("sfX"); if(sfC) sfC.onclick=()=>{ sdComp=-1; painel(); };
   const ok=$("rOk"); if(ok) ok.onclick=()=>{ const v=r2(parse($("rV").value)), m=$("rM").value.trim();
     if(!(v>0)) return toast("Escreva o valor que retirou."); if(m.length<3) return toast("Escreva o motivo da retirada."); if(v>porJust) return toast("Só faltam "+eur(porJust)+" por justificar.");
     (S.ret[k]=S.ret[k]||[]).push({v,m,f:$("rF").value,em:Date.now()}); save(); tudo(); painel(); toast("Retirada registada."); };
@@ -899,8 +934,11 @@ function docsLigar(r){
 function depositos(){
   const L=ROWS.concat(IMROWS).filter(r=>r.d.slice(0,7)===mes&&!depositado(r)&&envelope(r)>0).sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:x.c<y.c?-1:1); $("hDep").textContent="Envelopes de "+nomeMes()+" por depositar";
   [...sel].forEach(k=>{ if(!L.some(r=>key(r)===k)) sel.delete(k); });
+  const RP=ROWS.concat(IMROWS).filter(r=>r.d.slice(0,7)===mes&&repor(r)>0).sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:x.c<y.c?-1:1), rpT=r2(RP.reduce((a,r)=>a+repor(r),0));
+  $("depRep").innerHTML=RP.length?`<div class="msg warn" style="margin:0 0 10px"><b>Por repor nos envelopes: ${eur(rpT)}</b><br>Dinheiro tirado depois de abrir o envelope, sem fatura. Ou volta ao envelope, ou é compensado por uma fatura paga por si.<span class="sda">${RP.map(r=>`<button type="button" class="btn sec small" data-od="${key(r)}">${dia(r.d).curto} · ${r.c} · ${eur(repor(r))}</button>`).join("")}</span></div>`:"";
+  $("depRep").querySelectorAll("[data-od]").forEach(b=>b.onclick=()=>abrir(b.dataset.od));
   $("envs").innerHTML=L.length?L.map(r=>{ const dd=dia(r.d), e=EST[estado(r)];
-    return `<label class="env"><input type="checkbox" data-e="${key(r)}" ${sel.has(key(r))?"checked":""}><span class="g"><b>${dd.curto}</b> <span class="cl">${r.c}</span> <span class="pill ${e[0]}">${e[1]}</span><small>${r.imd?"iMED · sem fecho":esc(r.a)}${retSum(r)?" · com retirada":""}</small></span><span class="v">${eur(envelope(r))}</span></label>`; }).join(""):`<p style="color:var(--mut);margin:0">Não há envelopes por depositar.</p>`;
+    return `<label class="env"><input type="checkbox" data-e="${key(r)}" ${sel.has(key(r))?"checked":""}><span class="g"><b>${dd.curto}</b> <span class="cl">${r.c}</span> <span class="pill ${e[0]}">${e[1]}</span><small>${r.imd?"iMED · sem fecho":esc(r.a)}${retSum(r)?" · com retirada":""}${saidas(r).length?" · "+(repor(r)?eur(repor(r))+" por repor":"com saída"):""}</small></span><span class="v">${eur(envelope(r))}</span></label>`; }).join(""):`<p style="color:var(--mut);margin:0">Não há envelopes por depositar.</p>`;
   const E=L.filter(r=>sel.has(key(r))), esp=E.reduce((a,r)=>a+envelope(r),0);
   $("depSel").textContent=E.length?`${E.length} envelope${E.length>1?"s":""} escolhido${E.length>1?"s":""}.`:"Nenhum envelope escolhido.";
   $("depEsp").textContent=eur(esp);

@@ -31,7 +31,7 @@
 .rhlink{color:inherit;text-decoration:none;display:block;cursor:pointer}.rhlink:active{opacity:.6}
 </style>
 <script src="vendor/supabase.umd.js"></script>
-<script src="config.js?v=2026.12.27-6" onerror="void 0"></script>
+<script src="config.js?v=2026.12.28-1" onerror="void 0"></script>
 <script src="js/data.js?v=2026.12.26-1"></script>
 <style id="wa">
 /* ---------- chat ao estilo WhatsApp ---------- */
@@ -1835,7 +1835,7 @@ addEventListener('resize',fitPanels);
 dragY('#bar','top',()=>$('topR'));dragY('#chatBtn, .chead','chat',()=>$('chatW'));
 applyPos();setInterval(applyPos,60000);
 // atualização automática: se houver versão nova publicada, recarrega (sem perder nada: os dados estão no servidor)
-const BUILD='2026.12.27-6';
+const BUILD='2026.12.28-1';
 const chkUpd=()=>{if(location.protocol!=='https:')return;fetch('version.txt?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():null).then(v=>{v=v&&v.trim();
   if(v&&v!==BUILD&&$('sheet').hidden&&$('pin').hidden&&!document.querySelector('input:focus, textarea:focus')){
     let tried='';try{tried=sessionStorage.getItem('jmc_upd')||'';}catch(e){}if(tried===v)return;try{sessionStorage.setItem('jmc_upd',v);}catch(e){}
@@ -1879,18 +1879,23 @@ html.appv-on #jmcCl{display:none!important}
 .appv iframe{flex:1 1 auto;width:100%;min-height:0;border:0;background:#fff}
 @media (prefers-color-scheme:dark){.appv,.appv .apb{background:#1c1c1e;color:#f5f5f7}.appv .apb{border-bottom-color:rgba(255,255,255,.14)}.appv .apb button,.appv .apb a{color:#d9bd6a}.appv .apb button:active{background:rgba(255,255,255,.1)}.appv iframe{background:#1c1c1e}}
 </style>
-<div class="appv" id="appv" hidden><div class="apb"><button type="button" id="appvX" aria-label="Voltar ao menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Menu</button><b id="appvT"></b><a id="appvN" href="#" target="_blank" rel="noopener" aria-label="Abrir esta app à parte"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a></div></div>
+<div class="appv" id="appv" hidden><div class="apb"><button type="button" id="appvX" aria-label="Voltar ao menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="appvL">Menu</span></button><b id="appvT"></b><a id="appvN" href="#" target="_blank" rel="noopener" aria-label="Abrir esta app à parte"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a></div></div>
 <script>
-/* No telemóvel, as apps do menu que vivem neste mesmo endereço abrem aqui dentro, com o botão «Menu» para voltar ao sítio de onde se entrou.
+/* No telemóvel, as apps do menu que vivem neste mesmo endereço abrem aqui dentro, com um botão para voltar ao sítio de onde se entrou.
+   O botão recua primeiro um passo dentro da app (as apps que o sabem fazer têm window.JMC_VOLTAR) e diz «Voltar»; quando já não há nada para recuar diz «Menu» e fecha a app.
    As que vivem noutro endereço (Google, Claude) continuam a abrir à parte, como antes. No computador nada muda. */
 (function(){
   var ORIGEM='https://goncalojpjesus.github.io', v=document.getElementById('appv'), f=null, t=document.getElementById('appvT');
   function telemovel(){ try{ return matchMedia('(pointer: coarse)').matches&&Math.min(screen.width,screen.height)<=820; }catch(e){ return false; } }
   /* cada app abre numa moldura nova, que desaparece ao voltar ao menu (assim não fica nada no histórico do telemóvel) */
-  function fechar(){ v.hidden=true; document.documentElement.classList.remove('appv-on'); if(f){ f.remove(); f=null; } }
-  function abrir(u,nome){ fechar(); t.textContent=nome||''; f=document.createElement('iframe'); f.id='appvF'; f.title=nome||'Aplicação'; f.setAttribute('allow','camera; microphone; clipboard-write'); f.src=u; v.appendChild(f); document.getElementById('appvN').href=u; document.documentElement.classList.add('appv-on'); v.hidden=false; }
+  var tm=0, bx=document.getElementById('appvX'), bl=document.getElementById('appvL');
+  function passo(testar){ try{ var w=f&&f.contentWindow; return !!(w&&typeof w.JMC_VOLTAR==='function'&&w.JMC_VOLTAR(testar)); }catch(e){ return false; } }
+  function rotulo(){ var p=passo(true); bl.textContent=p?'Voltar':'Menu'; bx.setAttribute('aria-label',p?'Voltar atrás':'Voltar ao menu'); }
+  function voltar(){ if(passo(false)) rotulo(); else fechar(); }
+  function fechar(){ clearInterval(tm); tm=0; v.hidden=true; document.documentElement.classList.remove('appv-on'); if(f){ f.remove(); f=null; } rotulo(); }
+  function abrir(u,nome){ fechar(); t.textContent=nome||''; f=document.createElement('iframe'); f.id='appvF'; f.title=nome||'Aplicação'; f.setAttribute('allow','camera; microphone; clipboard-write'); f.src=u; v.appendChild(f); document.getElementById('appvN').href=u; document.documentElement.classList.add('appv-on'); v.hidden=false; tm=setInterval(rotulo,400); }
   /* os toques na barra são tratados aqui, antes de chegarem à JMC Avisos: senão o menu que ficou por baixo fechava-se e já não se voltava a ele */
-  ['pointerdown','mousedown','touchstart','touchmove','touchend','click'].forEach(function(k){ window.addEventListener(k,function(e){ var el=e.target; if(!el||!el.closest||!el.closest('#appv')) return; e.stopPropagation(); if(k==='click'&&el.closest('#appvX')) fechar(); },true); });
+  ['pointerdown','mousedown','touchstart','touchmove','touchend','click'].forEach(function(k){ window.addEventListener(k,function(e){ var el=e.target; if(!el||!el.closest||!el.closest('#appv')) return; e.stopPropagation(); if(k==='click'&&el.closest('#appvX')) voltar(); },true); });
   document.addEventListener('click',function(e){
     var a=e.target&&e.target.closest&&e.target.closest('#uni a[href]:not([data-soon])'); if(!a||!telemovel()) return;
     var u; try{ u=new URL(a.getAttribute('href'),location.href); }catch(_){ return; }

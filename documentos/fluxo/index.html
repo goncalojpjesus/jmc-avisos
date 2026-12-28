@@ -546,6 +546,14 @@ const ANOS=[]; for(let a=+HOJE.slice(0,4); a<=+HOJE.slice(0,4)+1; a++) ANOS.push
 let ano=+HOJE.slice(0,4);
 const MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
 let mes=HOJE.slice(0,7), MES_INI, MES_FIM;
+/* onde estava: quem sai e volta em menos de 30 minutos reabre no mesmo mês, clínica e separador; passado esse tempo abre no mês atual */
+const POS_MIN=30;
+const posGuardar=()=>{ try{ localStorage.setItem("fluxo-pos",JSON.stringify({m:mes,c:clin,v:(location.hash||"").slice(1),t:Date.now()})); }catch(e){} };
+try{ const p=JSON.parse(localStorage.getItem("fluxo-pos")||"null");
+  if(p&&Date.now()-p.t>=0&&Date.now()-p.t<POS_MIN*60000&&/^20\d\d-(0[1-9]|1[0-2])$/.test(p.m)){ mes=p.m; ano=+p.m.slice(0,4); if(p.c==="Aveiro"||p.c==="Faíscas") clin=p.c;
+    if(!location.hash&&/^(depositos|avisos|situacoes|arquivo)$/.test(p.v||"")) location.hash=p.v; } }catch(e){}
+addEventListener("click",()=>setTimeout(posGuardar,0),true); addEventListener("hashchange",posGuardar); addEventListener("pagehide",posGuardar);
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="hidden") posGuardar(); });
 function defMes(m){ mes=m; MES_INI=m+"-01"; const [y,mm]=m.split("-").map(Number); MES_FIM=m+"-"+String(new Date(y,mm,0).getDate()).padStart(2,"0"); }
 defMes(mes);
 const nomeMes=()=>MESES[+mes.slice(5)-1];
@@ -772,7 +780,8 @@ function painel(){
     else { c.num={ok:false,v:y}; if(j) c.num.j=j; limpaPre(k); }
     pdAberto=false; save(); tudo(); painel();
     toast(igual?"Ao abrir estava o valor do fecho.":y<x&&j.length<3?"Guardado. Ficam "+eur(r2(x-y))+" por justificar.":"Guardado: ao abrir estavam "+eur(y)+"."); };
-  $("pConf").onclick=()=>{ if(S.conf[k]) delete S.conf[k]; else S.conf[k]=Date.now(); save(); tudo(); painel(); toast(S.conf[k]?(r.parte?"Fecho confirmado.":"Dia confirmado."):"Confirmação anulada."); };
+  $("pConf").onclick=()=>{ if(S.conf[k]) delete S.conf[k]; else S.conf[k]=Date.now(); save(); tudo(); if(S.conf[k]) fechar(); else painel();   // confirmado: a janela fecha-se; ao anular fica aberta
+    toast(S.conf[k]?(r.parte?"Fecho confirmado.":"Dia confirmado."):"Confirmação anulada."); };
   $("panel").querySelectorAll("[data-rr]").forEach(b=>b.onclick=()=>{ const x=RT[+b.dataset.rr]; S.ret[k]=(S.ret[k]||[]).filter(y=>y!==x); if(!S.ret[k].length) delete S.ret[k]; save(); tudo(); painel(); });
   /* saídas depois de aberto o envelope */
   const sdA=$("sdAlt"); if(sdA) sdA.onclick=()=>{ sdAberto=true; pdAberto=false; painel(); const i=$("sdV"); if(i) i.focus(); };
@@ -1186,6 +1195,14 @@ function sincronizar(){
 addEventListener("beforeunload",e=>{ if(aGravar){ e.preventDefault(); e.returnValue=""; } });
 
 vista();
+document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",(x.dataset.c||"")===clin));
+/* botão «Voltar» da JMC Avisos (telemóvel): primeiro recua um passo dentro do Fluxo; só quando já não há nada para recuar é que volta ao menu.
+   Com testar=true só diz se há um passo para recuar, sem o dar. */
+window.JMC_VOLTAR=function(testar){
+  if($("app").hidden) return false;
+  if(!$("ov").hidden){ if(!testar){ if(docsAberto){ docsAberto=false; docSel=""; painel(); } else fechar(); } return true; }
+  if((location.hash||"#confirmacao")!=="#confirmacao"){ if(!testar) location.hash="#confirmacao"; return true; }
+  return false; };
 if(TOKEN) carregar(ano,true).catch(()=>{}); else mostraLogin("");
 </script>
 </body>

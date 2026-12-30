@@ -422,7 +422,7 @@ function rpc(name,arg){if(name==='getSepaBlank')return fetch('sepa.b64').then(r=
 let CFG={proximo:{},ultimo:{},empresa:null};
 const SEQ_KEY='contratos_gerados';
 function usados(){return []}
-function sugerir(){const y=$('ano').value;return CFG.proximo[y]||1}
+const JMC_RESERVADOS={'2026':[222]}; /* números já dados fora desta app: não voltar a sugerir */ function sugerir(){const y=$('ano').value;let n=CFG.proximo[y]||1;const R=JMC_RESERVADOS[y]||[];while(R.includes(n))n++;return n}
 let EDITING=false;
 function render(){
   if(EDITING)return;

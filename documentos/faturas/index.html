@@ -37,6 +37,7 @@ button{cursor:pointer}
 .tile .k{font:500 9.5px Montserrat;letter-spacing:.18em;text-transform:uppercase;color:var(--mut)}
 .tile .v{font:400 21px Montserrat;margin-top:4px;font-variant-numeric:tabular-nums;white-space:nowrap}.tile .s{font-size:11.5px;color:var(--mut)}
 .tile.ko .v{color:var(--ko)}.tile.am .v{color:var(--am)}
+.tiles.t3{grid-template-columns:repeat(3,1fr)}.tiles.t3 .tile{cursor:default}@media (max-width:700px){.tiles.t3{grid-template-columns:repeat(3,1fr);gap:7px}.tiles.t3 .tile{padding:10px 9px}.tiles.t3 .tile .v{font-size:clamp(14px,4.4vw,21px)}.tiles.t3 .tile .k{letter-spacing:.1em;font-size:8.5px}.seg.big3.big5{overflow-x:auto;scrollbar-width:none}.seg.big3.big5 button{padding:9px 2px;font-size:clamp(10px,2.85vw,13.5px)}}
 .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 10px}
 .seg{display:inline-flex;background:#ebe7dd;border-radius:11px;padding:3px;gap:2px}
 .seg button{border:0;background:none;padding:7px 13px;border-radius:9px;font-size:13px;font-weight:500;color:var(--fg2);white-space:nowrap}
@@ -232,8 +233,18 @@ function juntar(f) {
   if (f.nif && !S.dados.fornecedores.some((x) => x.nif === f.nif)) S.dados.fornecedores.push({ nif: f.nif, nome: null, prazo_dias: 30 });
   LS.set("cache", S.dados); desenharLista();
 }
+/* ---- separador interno da supervisão: despesas compradas por uma colaboradora para a clínica e devolvidas em numerário ---- */
+const SEP = "Mariana", API_SEP = API + "-sep";
+let SEPS = LS.get("seps", {});
+const sepDe = (f) => (S.eu?.sup && f && SEPS[f.id]) || null;
+async function apiSep(fn, payload) {
+  const res = await fetch(API_SEP, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fn, payload, token: S.token }) });
+  const o = await res.json(); if (!o.ok) throw new Error(o.erro || "Erro no servidor."); return o.r;
+}
+async function lerSeps() { if (!S.eu?.sup) return; try { SEPS = (await apiSep("ler")) || {}; LS.set("seps", SEPS); desenharLista(); } catch (_) {} }
+async function separar(id, sep) { const r = await apiSep("separar", { id, separador: sep || null }); for (const k of Object.keys(r)) { if (r[k]) SEPS[k] = r[k]; else delete SEPS[k]; } LS.set("seps", SEPS); desenharLista(); }
 async function carregar() {
-  try { S.dados = await api("ler"); S.eu = S.dados.eu; LS.set("eu", S.eu); LS.set("cache", S.dados); desenhar(); verEspaco(); }
+  try { S.dados = await api("ler"); S.eu = S.dados.eu; LS.set("eu", S.eu); LS.set("cache", S.dados); desenhar(); lerSeps(); verEspaco(); }
   catch (e) { if (S.token) toast("Sem ligação ao servidor. A mostrar a última cópia."); }
 }
 const forn = (nif) => (S.dados?.fornecedores || []).find((x) => x.nif === nif);
@@ -241,7 +252,8 @@ const nomeF = (f) => (f.nif && forn(f.nif)?.nome) || f.fornecedor_txt || (f.nif 
 const incompleta = (f) => !f.total || !f.data || !(f.nif || f.fornecedor_txt);
 function estadoF(f) {
   const h = hojeISO();
-  if (f.estado === "paga") return { dot: "d-ok", pill: `<span class="pill p-ok">paga ${dcurta(f.paga_em)}</span>` };
+  if (f.estado === "paga") return { dot: "d-ok", pill: `<span class="pill p-ok">${sepDe(f) ? "devolvido" : "paga"} ${dcurta(f.paga_em)}</span>` };
+  if (sepDe(f)) return { dot: "d-q", pill: '<span class="pill p-am">por devolver</span>' };
   if (incompleta(f)) return { dot: "d-q", pill: '<span class="pill p-n">por completar</span>' };
   if (f.vencimento && d10(f.vencimento) < h) { const n = dias(h, f.vencimento); return { dot: "d-ko", venc: 1, pill: `<span class="pill p-ko">vencida há ${n} d</span>` }; }
   if (f.vencimento) { const n = dias(f.vencimento, h); return { dot: "d-p", sem: n <= 7, pill: `<span class="pill ${n <= 7 ? "p-am" : "p-n"}">${n === 0 ? "vence hoje" : "vence " + dcurta(f.vencimento)}</span>` }; }
@@ -267,9 +279,9 @@ function desenharLogin() {
 function desenhar() {
   const eu = S.eu || {};
   const sup = !!eu.sup;
-  if (!S.vistaMan || (!sup && S.vista === "pag")) S.vista = sup ? "pag" : "todas";
+  if (!S.vistaMan || (!sup && ["pag", "sep"].includes(S.vista))) S.vista = sup ? "pag" : "todas";
   const ini = String(eu.nome || "?").replace(/^(Dr|Dra)\.?\s*/i, "").split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
-  const vistas = (sup ? [["pag", "Pagamentos"]] : []).concat([["todas", "Todas"], ["forn", "Fornecedores"]]).concat(sup ? [["docs", "Documentos"]] : []);
+  const vistas = (sup ? [["pag", "Pagamentos"]] : []).concat([["todas", "Todas"], ["forn", "Fornecedores"]]).concat(sup ? [["docs", "Documentos"], ["sep", SEP]] : []);
   $("#app").innerHTML = `
   <div class="top"><div class="topin"><div class="em">${EMB}</div><div class="tt"><h1>Faturas</h1><small>Jesus Mar Couto</small></div><span class="sp"></span>
     <button class="who" id="bme"><i>${esc(ini)}</i>${esc(S.clinica || eu.clinica || "")}</button></div></div>
@@ -278,7 +290,7 @@ function desenhar() {
       <button class="scan doc" id="bdoc"><div class="ic">${IC.doc}</div><div><b>Documento</b><span>Contratos, apólices, cartas…</span></div></button></div>
     <div class="fila" id="fila" hidden></div>
     <div id="ban"></div>
-    <div class="vistas"><div class="seg big3" id="segv">${vistas.map(([k, t]) => `<button data-v="${k}" class="${S.vista === k ? "on" : ""}">${t}</button>`).join("")}</div></div>
+    <div class="vistas"><div class="seg big3 ${sup ? "big5" : ""}" id="segv">${vistas.map(([k, t]) => `<button data-v="${k}" class="${S.vista === k ? "on" : ""}">${t}</button>`).join("")}</div></div>
     <div class="tiles" id="tiles"></div>
     <div class="bar" id="barra"></div>
     <div id="lista"></div>
@@ -335,10 +347,10 @@ const conta = (f) => !f.duplicado_de; // as repetidas não contam nos totais
 function desenharLista() {
   if (!$("#lista")) return;
   const D = S.dados, sup = !!S.eu?.sup;
-  $("#tiles").innerHTML = ""; $("#tiles").hidden = S.vista !== "pag";
+  $("#tiles").innerHTML = ""; $("#tiles").hidden = !["pag", "sep"].includes(S.vista); $("#tiles").classList.toggle("t3", S.vista === "sep");
   if (!D || !D.faturas) { $("#lista").innerHTML = '<div class="list"><div class="vazio"><div class="spin"></div>A carregar…</div></div>'; return; }
   const h = hojeISO();
-  const base = D.faturas.filter((f) => !ehDoc(f) && (!S.clin || f.clinica === S.clin));
+  const base = D.faturas.filter((f) => !ehDoc(f) && (!S.clin || f.clinica === S.clin) && !(S.vista === "pag" && sepDe(f)));
   const q = S.busca.trim().toLowerCase();
   const procura = (L) => q ? L.filter((f) => [nomeF(f), f.nif, f.numero, f.notas, f.total != null ? Number(f.total).toFixed(2).replace(".", ",") : "", f.clinica, f.por].join(" ").toLowerCase().includes(q)) : L;
   const soma = (a) => a.reduce((s, f) => s + (+f.total || 0), 0);
@@ -370,6 +382,22 @@ function desenharLista() {
     rodape(); return;
   }
 
+  if (S.vista === "sep") {
+    const M = base.filter((f) => sepDe(f) === SEP && conta(f));
+    const dev = M.filter((f) => f.estado === "paga"), pd = M.filter((f) => f.estado !== "paga");
+    $("#tiles").innerHTML = `
+      <div class="tile"><div class="k">Despesas</div><div class="v">${eur(soma(M))}</div><div class="s">${nf(M)}</div></div>
+      <div class="tile"><div class="k">Já devolvido</div><div class="v">${eur(soma(dev))}</div><div class="s">${nf(dev)}</div></div>
+      <div class="tile ${pd.length ? "am" : ""}"><div class="k">Por devolver</div><div class="v">${eur(soma(pd))}</div><div class="s">${nf(pd)}</div></div>`;
+    $("#tiles").onclick = null;
+    const Lm = procura(M);
+    html += `<div class="info" style="margin:0 2px 10px">Despesas que a ${esc(SEP)} comprou para a clínica e que lhe são devolvidas em numerário. Só a supervisão vê este separador. O que digitalizar com ele aberto fica logo aqui.</div>`;
+    if (!Lm.length) html += `<div class="list"><div class="vazio">${M.length ? "Nada encontrado." : "Ainda não há despesas neste separador."}</div></div>`;
+    else for (const [m, arr] of grupos(Lm)) html += `<div class="mes"><span>${m}</span><span>${eur(soma(arr))}</span></div><div class="list">${arr.map((f) => linha(f)).join("")}</div>`;
+    $("#lista").innerHTML = html;
+    $("#lista").onclick = (e) => { const r = e.target.closest("[data-id]"); if (r) folhaFatura(r.dataset.id); };
+    rodape(); return;
+  }
   let L = base;
   if (S.vista === "pag") {
     const porPagar = base.filter((f) => conta(f) && f.estado !== "paga");
@@ -407,6 +435,7 @@ function linha(f, semNome) {
   const sub = [f.numero, f.data ? dpt(f.data) : "sem data", f.clinica].filter(Boolean).join(" · ");
   let tags = "";
   if (f.duplicado_de) tags += '<span class="tag am">repetida</span> ';
+  if (sup && sepDe(f) && S.vista !== "sep") tags += '<span class="tag">' + esc(sepDe(f)) + '</span> ';
   if (f.arquivada_em) tags += '<span class="tag">imagem em cópia</span> '; else if (sup && f.enviada_em && !f.duplicado_de) tags += '<span class="tag">contabilidade ✓</span> ';
   const dir = sup ? (f.duplicado_de ? '<span class="pill p-n">não conta</span>' : estadoF(f).pill) : (incompleta(f) ? '<span class="pill p-n">por completar</span>' : "");
   const dot = sup ? (f.duplicado_de ? "d-q" : estadoF(f).dot) : (incompleta(f) ? "d-q" : "d-p");
@@ -471,7 +500,7 @@ function menu() {
    <div class="acts">${eu.sup ? '<button class="btn" id="mext">Importar extrato</button><button class="btn" id="mesp">Gerir espaço</button><button class="btn" id="mcon">Contabilidade</button>' : ""}<button class="btn" id="mref">Atualizar</button><button class="btn r" id="msair">Sair deste aparelho</button></div>`);
   $("#mcl", f.el).onclick = (e) => { const b = e.target.closest("[data-c]"); if (!b) return; S.clinica = b.dataset.c; LS.set("clinica", S.clinica); f.fechar(); desenhar(); };
   $("#mref", f.el).onclick = () => { f.fechar(); carregar(); };
-  $("#msair", f.el).onclick = async () => { try { await api("logout"); } catch (_) {} S.token = ""; LS.set("token", ""); LS.set("cache", null); S.dados = null; f.fechar(); render(); };
+  $("#msair", f.el).onclick = async () => { try { await api("logout"); } catch (_) {} S.token = ""; LS.set("token", ""); LS.set("cache", null); SEPS = {}; LS.set("seps", {}); S.dados = null; f.fechar(); render(); };
   if (eu.sup) { $("#mext", f.el).onclick = () => { f.fechar(); abrirExtrato(); }; $("#mesp", f.el).onclick = () => { f.fechar(); folhaEspaco(); }; $("#mcon", f.el).onclick = () => { f.fechar(); folhaContab(); }; }
 }
 
@@ -503,7 +532,7 @@ function folhaFatura(id) {
     </div>
     <div class="acts"><button class="btn" id="fsav" hidden>Guardar alterações</button></div>
    </div>
-   ${sup && !f.duplicado_de ? '<div class="card" style="margin-top:12px" id="fpag"></div>' : ""}
+   ${sup && !f.duplicado_de ? '<div class="card" style="margin-top:12px" id="fpag"></div><div class="card" style="margin-top:12px" id="fsep"></div>' : ""}
    <div class="info">Digitalizada por ${esc(f.por)} em ${dpt(f.criada)}${f.clinica ? " · " + esc(f.clinica) : ""}${f.tipo ? " · " + esc(f.tipo) : ""}${f.atcud ? " · ATCUD " + esc(f.atcud) : ""}${sup ? "<br>" + (f.email_em ? "Email enviado para " + esc(f.email_para || "") + " em " + dpt(f.email_em) : f.email_erro ? "Email por enviar: " + esc(f.email_erro) : "Email a enviar") : ""}${sup && f.enviada_em ? "<br>Enviada à contabilidade em " + dpt(f.enviada_em) + (f.enviada_lote ? " (" + esc(f.enviada_lote) + ")" : "") : ""}</div>
    <div class="acts">${f.arquivada_em || !pode ? "" : '<button class="btn" id="fadd">+ Página</button>'}${sup && !f.duplicado_de ? `<button class="btn g" id="fenv">${f.enviada_em ? "Desmarcar envio à contabilidade" : "Marcar como enviada à contabilidade"}</button>` : ""}${eu.sup || recente ? '<button class="btn r" id="fdel">Apagar</button>' : ""}</div>`);
   const el = F.el;
@@ -514,13 +543,18 @@ function folhaFatura(id) {
   const desPag = () => { if (!pag) return;
     if (f.estado === "paga") { pag.innerHTML = `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1"><b style="color:var(--ok)">Paga</b> em ${dpt(f.paga_em)} · ${esc(f.paga_metodo || "")}<div class="info" style="margin:2px 0 0">Registado por ${esc(f.paga_por || "")}</div></div><button class="btn" id="fdes">Anular</button></div>`;
       $("#fdes", pag).onclick = async () => { try { const r = await api("pagar", { id, desfazer: true }); Object.assign(f, r[0]); juntar(f); desPag(); } catch (e) { toast(e.message); } }; return; }
-    let met = LS.get("metodo", "Transferência");
+    let met = sepDe(f) ? "Numerário" : LS.get("metodo", "Transferência");
     pag.innerHTML = `<label>Marcar como paga</label><div class="chips" id="fmet">${["Transferência","Multibanco","Débito direto","Numerário","Cartão"].map((m) => `<button class="chip ${m === met ? "on" : ""}" data-m="${m}">${m}</button>`).join("")}</div>
       <div style="display:flex;gap:8px;margin-top:10px;align-items:end"><div style="flex:1"><label>Data do pagamento</label><input class="in" type="date" id="fpd" value="${hojeISO()}"></div><button class="btn ok" id="fpg">Paga</button></div>`;
     $("#fmet", pag).onclick = (e) => { const b = e.target.closest("[data-m]"); if (!b) return; met = b.dataset.m; LS.set("metodo", met); $("#fmet", pag).querySelectorAll(".chip").forEach((x) => x.classList.toggle("on", x === b)); };
     $("#fpg", pag).onclick = async (e) => { e.target.disabled = true; try { const r = await api("pagar", { id, metodo: met, data: $("#fpd", pag).value }); Object.assign(f, r[0]); juntar(f); toast("Marcada como paga."); F.fechar(); } catch (er) { toast(er.message); e.target.disabled = false; } };
   };
   desPag();
+  const cs = $("#fsep", el);
+  const desSep = () => { if (!cs) return; const a = sepDe(f);
+    cs.innerHTML = `<label>Separador interno</label><div class="chips" id="fsc"><button class="chip ${a ? "" : "on"}" data-s="">Nenhum</button><button class="chip ${a === SEP ? "on" : ""}" data-s="${esc(SEP)}">${esc(SEP)}</button></div><div class="info" style="margin-top:6px">${esc(SEP)}: despesa comprada por ela para a clínica e devolvida em numerário. Só a supervisão vê.</div>`;
+    $("#fsc", cs).onclick = async (e) => { const b = e.target.closest("[data-s]"); if (!b) return; try { await separar(id, b.dataset.s); desSep(); desPag(); toast(b.dataset.s ? "Posta no separador " + b.dataset.s + "." : "Retirada do separador."); } catch (er) { toast(er.message); } }; };
+  desSep();
   // edição
   const campos = { ff: "fornecedor", fnif: "nif", fnum: "numero", fdat: "data", ftot: "total", fven: "vencimento", fpra: "prazo_dias", fnot: "notas" };
   for (const k of Object.keys(campos)) if (!$("#" + k, el)) delete campos[k];
@@ -892,6 +926,7 @@ async function processar(file, modo) {
   if (r && r.espaco && S.dados) { S.dados.espaco = r.espaco; rodape(); }
   if (r && r.repetido) return perguntarRepetida(r.fatura, payload, jpg, qr, o);
   if (r && r.fatura) juntar(r.fatura);
+  if (r && r.fatura && tipo === "fatura" && S.eu?.sup && S.vista === "sep") separar(id, SEP).catch(() => {});
   SES = { id, tipo, pags: [jpg], ocr: [lerTexto(jpg)], qr, o, f: r && r.fatura, semRede, campos: {} };
   if (tipo === "fatura") { const s = SES; s.ocr[0].then((t) => { s.lido = true; s.auto = reconhecerFornecedor(t, (s.f && s.f.nif) || o.A || null); if (SES === s && s.repinta) s.repinta(); }).catch(() => { s.lido = true; if (SES === s && s.repinta) s.repinta(); }); }
   folhaSessao();
